@@ -38,8 +38,11 @@ struct Work: Equatable {
     var commits = 0
     var pushes = 0
     var prsOpened = 0
+    var merges = 0
     /// The number of the pull request Claude opened last.
     var openedPR: Int?
+    /// The number of the pull request Claude merged last, when gh said it.
+    var mergedPR: Int?
     /// Lines changed before your latest message, to tell how big this turn's change is.
     var changedAtPrompt = 0
 
@@ -85,7 +88,7 @@ struct Work: Equatable {
         }
     }
 
-    /// A commit, a push or a new pull request, from a command that worked.
+    /// A commit, a push, a new pull request or a merge, from a command that worked.
     private mutating func noteGit(_ command: String, output: String) {
         if command.contains(/\bgit\s+(?:-C\s+\S+\s+)?commit\b/) { commits += 1 }
         if command.contains(/\bgit\s+(?:-C\s+\S+\s+)?push\b/) { pushes += 1 }
@@ -93,6 +96,20 @@ struct Work: Equatable {
             prsOpened += 1
             openedPR = output.matches(of: /\/pull\/(\d+)/).last.flatMap { Int($0.1) }
         }
+        if Self.merges(command, output: output) {
+            merges += 1
+            // gh says "✓ Squashed and merged pull request me/app#42 (Title)"; else the number typed.
+            mergedPR = output.firstMatch(of: /merged pull request \S*#(\d+)/.ignoresCase()).flatMap { Int($0.1) }
+                ?? command.firstMatch(of: /\bgh\s+pr\s+merge\s+(\d+)\b/).flatMap { Int($0.1) }
+        }
+    }
+
+    /// True when `gh pr merge` really merged. Not when it only set the pull request to merge
+    /// later (--auto, a merge queue), or it was merged already.
+    static func merges(_ command: String, output: String) -> Bool {
+        guard command.contains(/\bgh\s+pr\s+merge\b/), !command.contains(/\s--auto\b/) else { return false }
+        let said = output.lowercased()
+        return !said.contains("queue") && !said.contains("already merged") && !said.contains("automatically merged")
     }
 
     // MARK: Reading events

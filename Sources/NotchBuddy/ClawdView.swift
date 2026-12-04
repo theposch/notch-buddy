@@ -42,8 +42,8 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
     private var outfit: String?
     private var step: String?
     private var reacted: UUID?
-    /// A reaction that came in before the page finished loading.
-    private var waiting: String?
+    /// Reactions that came in before the page finished loading.
+    private var waiting: [String] = []
     private var loaded = false
 
     init() {
@@ -80,19 +80,22 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
         if loaded, newStep != nil { evaluateJavaScript("nextStep()") }
     }
 
-    /// Plays a reaction once; the page then goes back to what fits the mode.
-    /// A Clawd that's still loading (the notch just peeked open) plays it once he's ready.
+    /// Plays a reaction once, after any that came with it (a commit and a push in one command);
+    /// the page then goes back to what fits the mode.
+    /// A Clawd that's still loading (the notch just peeked open) plays them once he's ready.
     func react(to notice: Notice?) {
         guard let notice, let animation = notice.animation, notice.id != reacted else { return }
         reacted = notice.id
-        waiting = animation
+        waiting += notice.alongWith + [animation]
         if loaded { playWaiting() }
     }
 
     private func playWaiting() {
-        guard let animation = waiting else { return }
-        waiting = nil
-        evaluateJavaScript("celebrate('\(animation)')")
+        guard !waiting.isEmpty else { return }
+        let animations = waiting
+        waiting = []
+        // The page plays the first and lines up the rest.
+        evaluateJavaScript(animations.map { "celebrate('\($0)');" }.joined())
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

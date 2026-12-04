@@ -4216,11 +4216,26 @@ defNew("bigone", "Big one!", "done", "A big change finished", (c, t) => {
 });
 
 /* Called from Swift when something good or bad just happened (tests, a merge, a big change):
-   plays that animation once, then goes back to whatever fits the mode. */
+   plays that animation once, then goes back to whatever fits the mode. One that comes in while
+   another is playing waits its turn, so a push isn't cut off by Claude finishing a second later. */
 api.celebrate = id => {
   const a = byId[id]; if (!a) return;
-  current = a; clock = 0; shownAt = 0; nextSwap = 4.5;
+  if (!reacting) return react(a);
+  if (a !== current && !lined.includes(a)) { lined.push(a); if (lined.length > 3) lined.shift(); }
 };
+/* Most reactions play for 4.5 seconds; these play one whole loop, so they don't restart and get cut. */
+const REACT_SECONDS = { merged: 3.4, catapult: 4.8 };
+let reacting = false, lined = [];
+function react(a) {
+  reacting = true; current = a; clock = 0; shownAt = 0; nextSwap = REACT_SECONDS[a.id] || 4.5;
+}
+/* A reaction ended: the next one in line, or back to what fits the mode. */
+function reacted() {
+  if (lined.length) return react(lined.shift());
+  reacting = false; swap();
+}
+/* Needs you: takes over from a reaction right away. Other modes wait for it to end. */
+const URGENT = ["waiting", "impatient", "urgent"];
 
 const byId = Object.fromEntries(A.map(a => [a.id, a]));
 const pick = l => l[Math.floor(Math.random() * l.length)];
@@ -4297,23 +4312,26 @@ function swap() {
 api.setMode = m => {
   if (!(m in MODE_WORD) && m !== "working") m = "idle";
   if (m === mode) return;
-  mode = m; clock = 0; swap();
+  mode = m;
+  if (reacting && !URGENT.includes(m)) return;   // reacted() picks for the new mode
+  reacting = false; lined = [];
+  clock = 0; swap();
 };
 api.setColor = c => { CL = c; };
 /* Called from Swift when Claude starts its next step. Steps can come seconds apart,
    so each animation plays for at least 20 seconds first. */
-api.nextStep = () => { if (mode === "working" && clock - shownAt >= 20) swap(); };
+api.nextStep = () => { if (mode === "working" && !reacting && clock - shownAt >= 20) swap(); };
 /* Called from Swift: show the same hobby as the notch Clawd */
 api.setAnim = id => {
   pinned = id || null;
-  if (RESTING.includes(mode) && pinned && byId[pinned] && current.id !== pinned) { current = byId[pinned]; clock = 0; nextSwap = Infinity; }
+  if (RESTING.includes(mode) && !reacting && pinned && byId[pinned] && current.id !== pinned) { current = byId[pinned]; clock = 0; nextSwap = Infinity; }
 };
-api.setCalm = on => { calm = !!on; if (mode === "working") swap(); };
+api.setCalm = on => { calm = !!on; if (mode === "working" && !reacting) swap(); };
 function frame(t) {
   if (!cv.isConnected) return;
   if (cv.clientWidth !== cv._w) size();
   clock += Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t;
-  if (clock >= nextSwap) swap();
+  if (clock >= nextSwap) reacting ? reacted() : swap();
   const c = cv.getContext("2d");
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
   c.setTransform(cv._s, 0, 0, cv._s, 0, 0);

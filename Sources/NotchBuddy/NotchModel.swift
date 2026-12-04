@@ -1214,8 +1214,11 @@ final class NotchModel {
                 let pr = await PullRequest.look(in: folder)
                 guard let self else { return }
                 var news: (Notice, String)?
+                // A merge Claude made was already noticed when it made it.
+                let claudeMerged = self.all.contains { $0.place.folder == folder && $0.work.mergedPR != nil && $0.work.mergedPR == pr?.number }
                 for i in self.all.indices where self.all[i].place.folder == folder && self.all[i].pr != pr {
-                    if news == nil, let notice = Notice.spot(self.all[i].pr, pr) { news = (notice, self.all[i].id) }
+                    if news == nil, let notice = Notice.spot(self.all[i].pr, pr),
+                       !(notice.kind == .merged && claudeMerged) { news = (notice, self.all[i].id) }
                     withAnimation { self.all[i].pr = pr }
                 }
                 if let (notice, id) = news { self.post([notice], for: id) }
@@ -1230,7 +1233,11 @@ final class NotchModel {
     /// `id` is the session it's about, if any.
     func post(_ notices: [Notice], for id: String?) {
         guard id != Self.exampleID else { return }
-        for notice in notices {
+        var earlier: [String] = []
+        for var notice in notices {
+            // Only the last notice reaches Clawd, so it brings the earlier ones' animations along.
+            notice.alongWith = earlier
+            if let animation = notice.animation { earlier.append(animation) }
             withAnimation(.snappy) {
                 if let id, let i = all.firstIndex(where: { $0.id == id }) { all[i].notice = notice }
                 if Prefs.celebrations, notice.animation != nil { reaction = notice }

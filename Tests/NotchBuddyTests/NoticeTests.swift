@@ -89,6 +89,42 @@ struct NoticeTests {
         }
     }
 
+    /// Claude merging with gh is noticed when it happens, even though gh then deletes the
+    /// branch and goes back to main, where GitHub has no pull request to ask about.
+    @Test func claudeMerging() {
+        var peeks = 0
+        model.onPeek = { peeks += 1 }
+        send("UserPromptSubmit")
+        bash("gh pr merge 42 --squash --delete-branch",
+             output: "✓ Squashed and merged pull request me/app#42 (Tidy)\n✓ Deleted local branch tidy and switched to branch main")
+        #expect(notice?.kind == .merged)
+        #expect(notice?.detail == "PR #42 merged")
+        #expect(model.reaction?.animation == "merged")
+        #expect(model.sessions.first?.work.mergedPR == 42)
+        #expect(peeks == 1)
+    }
+
+    /// Only a real merge counts: not one set to happen later, or a pull request merged already.
+    @Test func mergingLaterIsNotAMerge() {
+        #expect(Work.merges("gh pr merge 42 --squash", output: "✓ Merged pull request me/app#42 (Tidy)"))
+        #expect(Work.merges("gh pr merge --merge", output: ""))
+        #expect(!Work.merges("gh pr merge 42 --auto --squash", output: ""))
+        #expect(!Work.merges("gh pr merge 42 --squash",
+                             output: "! Pull request me/app#42 will be automatically merged via squash when all requirements are met"))
+        #expect(!Work.merges("gh pr merge 42", output: "! Pull request me/app#42 was already merged"))
+        #expect(!Work.merges("gh pr merge 42", output: "✓ Pull request me/app#42 will be added to the merge queue"))
+        #expect(!Work.merges("gh pr view 42", output: "Merged pull request me/app#42"))
+    }
+
+    /// A commit, a push and a pull request in one command: Clawd plays all three, in order.
+    @Test func severalThingsAtOnce() {
+        send("UserPromptSubmit")
+        bash("git commit -am 'Tidy' && git push && gh pr create --fill", output: "https://github.com/me/app/pull/42\n")
+        #expect(model.reaction?.kind == .prOpened)
+        #expect(model.reaction?.alongWith == ["carry", "catapult"])
+        #expect(notice?.alongWith == ["carry", "catapult"])
+    }
+
     @Test func aTurnEnding() {
         send("UserPromptSubmit")
         send("Stop")

@@ -31,6 +31,9 @@ struct Notice: Equatable {
     var id = UUID()
     /// Failing again after failing before: still worth a facepalm, not worth opening the notch.
     var quiet = false
+    /// Clawd's animations for what happened at the same moment, just before this ("carry" for a
+    /// commit made in the same command as a push), so he plays them all and not only the last.
+    var alongWith: [String] = []
 
     /// How long the row and the closed notch show it.
     static let seconds: Double = 4.5
@@ -111,6 +114,11 @@ struct Notice: Equatable {
         }
         if work.prsOpened > was.prsOpened {
             found.append(Notice(kind: .prOpened, word: work.openedPR.map { "PR #\($0) opened" } ?? "Pull request opened"))
+        }
+        // Claude merged it: noticed right away, even when gh then deletes the branch and goes back
+        // to main, where asking GitHub about the branch's pull request finds nothing.
+        if work.merges > was.merges {
+            found.append(Notice(kind: .merged, word: "Merged!", detail: work.mergedPR.map { "PR #\($0) merged" }))
         }
         if let server = work.server, server != was.server {
             let host = (server.host() ?? "localhost") + (server.port.map { ":\($0)" } ?? "")
