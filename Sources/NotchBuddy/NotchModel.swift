@@ -292,8 +292,6 @@ final class NotchModel {
     @ObservationIgnored var onDone: (() -> Void)?
     /// The row the mouse is over; a "needs you" row then shows the whole command.
     var hovered: String?
-    /// First launch: the notch shows a welcome instead of rows.
-    var welcome = false
     /// A newer version on the downloads page, if there is one.
     var update: Updater.Release?
     /// What clicking Update is doing.
@@ -590,7 +588,7 @@ final class NotchModel {
             case .session(let session, _): total + height(of: session, width: width)
             }
         }
-        let body = welcome ? 128 : (shown.isEmpty ? empty : list)
+        let body = shown.isEmpty ? empty : list
         return CGSize(width: width, height: geometry.barHeight + body)
     }
 
@@ -684,12 +682,24 @@ final class NotchModel {
     }
 
     func usageHint(short: Bool) -> UsageHint? {
-        Self.usageHint(needing: loginsNeedingOK.map(\.source), hasFigures: figuresWidth(short: true) > 0, short: short)
+        let hasFigures = figuresWidth(short: true) > 0
+        return Self.usageHint(needing: loginsNeedingOK.map(\.source), hasFigures: hasFigures, short: short)
+            ?? Self.chatHint(needsOK: chatNeedsOK, hasFigures: hasFigures, short: short)
+    }
+
+    /// Chat is switched on in Settings, but macOS doesn't let us look at the Claude window
+    /// (never allowed, or allowed for an earlier version: macOS forgets on every update).
+    var chatNeedsOK = false
+
+    static func chatHint(needsOK: Bool, hasFigures: Bool, short: Bool) -> UsageHint? {
+        guard needsOK else { return nil }
+        return hasFigures || short ? UsageHint(button: "Allow Chat") : UsageHint(text: "Chat needs allowing again", button: "Allow")
     }
 
     /// Allow, clicked: macOS shows its prompt (choose "Always Allow" there).
     func allowUsage() {
         let waiting = loginsNeedingOK
+        if waiting.isEmpty, chatNeedsOK { ChatWatch.allow(); return }
         Task { for check in waiting { await check.check(asking: true) } }
     }
 
@@ -864,7 +874,8 @@ final class NotchModel {
     func handle(_ data: Data, reply: Reply? = nil) {
         guard let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let name = event["hook_event_name"] as? String else { reply?.cancel(); return }
-        lastHeard = Date()
+        // Chat is our own watching, not Claude Code talking: it doesn't prove the connection works.
+        if event["session_id"] as? String != ChatWatch.sessionID { lastHeard = Date() }
         if name == Usage.event {
             if let used = event["used_percentage"] {
                 LoginUsage.log.notice("usage from the status line: \(String(describing: used), privacy: .public)% used")
@@ -1157,6 +1168,13 @@ final class NotchModel {
                 all[i].workingSince = nil
             }
         }
+    }
+
+    /// A session we watch ourselves (Chat) is still working: without this, a reply longer than
+    /// half an hour would be taken for one that went quiet.
+    func stillWorking(_ id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        all[i].heard = Date()
     }
 
     nonisolated static func isRunning(_ pid: Int32) -> Bool {

@@ -52,6 +52,8 @@ enum SettingsPane: String, CaseIterable {
 struct SettingsView: View {
     let model: NotchModel
     let connection: Connection
+    /// Opens the setup guide.
+    var setup: () -> Void = {}
     @AppStorage("settingsPane") private var paneName = SettingsPane.look.rawValue
 
     private var pane: SettingsPane { SettingsPane(rawValue: paneName) ?? .look }
@@ -65,7 +67,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     switch pane {
-                    case .general: GeneralPane(model: model, connection: connection)
+                    case .general: GeneralPane(model: model, connection: connection, setup: setup)
                     case .look: LookPane(model: model)
                     case .rows: RowsPane(model: model)
                     case .messages: MessagesPane(model: model)
@@ -346,11 +348,14 @@ extension Session {
 struct GeneralPane: View {
     let model: NotchModel
     let connection: Connection
+    var setup: () -> Void = {}
     @AppStorage("screen") private var screen = Prefs.ScreenChoice.builtIn.rawValue
     @State private var openAtLogin = LoginItem.isOn
     @State private var focusNeedsAsking = Focus.needsAsking
     @State private var connected = false
     @State private var problem: String?
+    @AppStorage(ChatWatch.setting) private var chat = false
+    @State private var chatAllowed = ChatWatch.isAllowed
 
     var body: some View {
         PaneHeader(title: "General", text: "Where Notch Buddy lives, and its connection to Claude Code.")
@@ -397,6 +402,33 @@ struct GeneralPane: View {
             .frame(minHeight: 44)
         }
         .onAppear { connected = connection.isConnected }
+
+        SettingsGroup(title: "Claude chat", footer: "Chat doesn\u{2019}t report to Notch Buddy the way Claude Code does. With this on, Notch Buddy looks at the Claude app\u{2019}s window for its Stop button, which is only there while Claude writes. It sees the name of the chat that\u{2019}s open, not what\u{2019}s in it, and nothing is saved.") {
+            SettingsRow(label: "Show Chat in the notch",
+                        text: chat && !chatAllowed ? "Switch Notch Buddy on under Accessibility in System Settings. macOS asks again after every update." : "Clawd works while Claude writes a reply in the Claude app.") {
+                if chat && !chatAllowed {
+                    Button("Allow\u{2026}") { ChatWatch.allow() }
+                }
+                // Asks macOS only when you flip this switch, not when the setup guide switches Chat on.
+                Toggle("Show Chat in the notch", isOn: Binding(get: { chat }, set: { on in
+                    chat = on
+                    if on { ChatWatch.allow() }
+                })).labelsHidden().toggleStyle(.switch)
+            }
+        }
+        // macOS doesn't say when you allow it, so keep looking while this page is open.
+        .task {
+            while !Task.isCancelled {
+                chatAllowed = ChatWatch.isAllowed
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+
+        SettingsGroup {
+            SettingsRow(label: "Setup guide", text: "The step-by-step guide from the first time you opened Notch Buddy.") {
+                Button("Open\u{2026}", action: setup)
+            }
+        }
 
         SettingsGroup(title: "Updates") {
             if let update = model.update {
@@ -743,7 +775,7 @@ struct Swatch: View {
     }
 }
 
-/// Connect and Disconnect, the same from the welcome and from settings.
+/// Connect and Disconnect, the same from the setup guide and from settings.
 struct Connection {
     var hook: String { HookSettings.command(for: Bundle.main.executablePath ?? "") }
     var isConnected: Bool { HookFile().isConnected }
@@ -787,9 +819,9 @@ final class SettingsWindow {
     private var window: NSWindow?
     static let size = NSSize(width: 880, height: 660)
 
-    func show(model: NotchModel) {
+    func show(model: NotchModel, setup: @escaping () -> Void = {}) {
         if window == nil {
-            let page = NSHostingController(rootView: SettingsView(model: model, connection: Connection()))
+            let page = NSHostingController(rootView: SettingsView(model: model, connection: Connection(), setup: setup))
             page.sizingOptions = []
             let window = NSWindow(contentViewController: page)
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]

@@ -40,10 +40,11 @@ final class NotchController {
     private var listener: EventListener?
     private var updates: Task<Void, Never>?
     private var accountWatch: Task<Void, Never>?
+    /// Chat in the Claude app, seen through its window (Settings > General).
+    private let chat = ChatWatcher()
     private let settings = SettingsWindow()
-    /// The welcome stays open until the mouse has been over it and left again.
-    private var pinned = false
-    private var mouseVisited = false
+    /// The step-by-step guide: first launch, and from Settings > General.
+    private let setup = SetupWindow()
     /// Opening or closing that waits a moment, in case the mouse is only passing by.
     private var pending: Task<Void, Never>?
     /// Open by itself for a moment because Claude needs you.
@@ -133,19 +134,17 @@ final class NotchController {
         }
         shortcuts?.turn(on: Prefs.shortcuts)
         updates = Updater.watch { model.update = $0 }
+        chat.start(model)
         firstLaunch()
     }
 
-    /// The very first time: open at login, and say hello unless Claude Code is already connected.
+    /// The very first time: open at login, and walk through setting up.
     private func firstLaunch() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: "launchedBefore") else { return }
         defaults.set(true, forKey: "launchedBefore")
         LoginItem.set(true)
-        guard !Connection().isConnected else { return }
-        model.welcome = true
-        pinned = true
-        setOpen(true, animated: true)
+        showSetup()
     }
 
     private func place() {
@@ -172,11 +171,6 @@ final class NotchController {
         let inside = mouseInside
         // Only the black shape takes clicks; everywhere else they go to what's underneath.
         panel.ignoresMouseEvents = !inside
-        if pinned {
-            if inside { mouseVisited = true }
-            if !mouseVisited || inside { return }
-            pinned = false
-        }
         // Peeking: the mouse coming over makes it a normal open; otherwise it closes by itself.
         if peeking != nil {
             guard inside else { return }
@@ -208,7 +202,7 @@ final class NotchController {
     /// Claude needs you, or something worth celebrating happened: open for a few seconds, like a call arriving on a phone, then close
     /// again unless the mouse came over.
     private func peek() {
-        guard Prefs.peek, !model.isOpen, !model.welcome else { return }
+        guard Prefs.peek, !model.isOpen else { return }
         setOpen(true, animated: true)
         panel.ignoresMouseEvents = !mouseInside   // clicks beside it still go to what's underneath
         peeking?.cancel()
@@ -241,31 +235,17 @@ final class NotchController {
 
     // MARK: Buttons and menu
 
-    func showSettings() { settings.show(model: model) }
+    func showSettings() { settings.show(model: model, setup: { [weak self] in self?.showSetup() }) }
+
+    func showSetup() { setup.show(model: model) }
+
+    /// Notch Buddy is quitting: leave the Claude app as we found it.
+    func quitting() { chat.rest() }
 
     private var actions: NotchActions {
         NotchActions(
-            settings: { [weak self] in
-                guard let self else { return }
-                self.settings.show(model: self.model)
-            },
-            quit: { NSApp.terminate(nil) },
-            connect: { [weak self] in self?.connect() }
+            settings: { [weak self] in self?.showSettings() },
+            quit: { NSApp.terminate(nil) }
         )
-    }
-
-    /// The welcome's one button.
-    private func connect() {
-        if let problem = Connection().connect() {
-            let alert = NSAlert()
-            alert.messageText = "Couldn't connect to Claude Code"
-            alert.informativeText = problem
-            NSApp.activate()
-            alert.runModal()
-            return
-        }
-        withAnimation { model.welcome = false }
-        pinned = false
-        mouseMoved()
     }
 }

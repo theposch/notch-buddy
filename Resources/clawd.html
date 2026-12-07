@@ -4336,6 +4336,18 @@ window.setAnim = id => {
   pinned = id || null;
   if (RESTING.includes(mode) && !reacting && pinned && byId[pinned] && current.id !== pinned) { current = byId[pinned]; clock = 0; nextSwap = Infinity; }
 };
+/* Called from Swift for the setup guide, which is light: near-white and pale grey pieces would
+   vanish there, so they're drawn a shade darker (white stays white, on sand). */
+const ON_LIGHT = { "#f5f4ed": "#FFFFFF", "#d3d1c7": "#B9B5A8", "#c2c0b6": "#A9A598", "#b4b2a9": "#9A968A" };
+let light = false;
+window.setLight = on => { light = !!on; };
+{
+  const fill = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "fillStyle");
+  Object.defineProperty(cv.getContext("2d"), "fillStyle", {
+    get() { return fill.get.call(this); },
+    set(v) { fill.set.call(this, (light && ON_LIGHT[String(v).toLowerCase()]) || v); },
+  });
+}
 window.setCalm = on => { calm = !!on; if (mode === "working" && !reacting) swap(); };
 /* The settings preview talks to us with messages: { nb: { color, calm, mode } }. */
 window.addEventListener("message", e => {

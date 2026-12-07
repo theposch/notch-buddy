@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Focus.askOnce()
     }
 
+    func applicationWillTerminate(_ notification: Notification) { notch?.quitting() }
+
     /// Notch Buddy has no Dock icon or menu, so opening it again while it runs opens its settings.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         notch?.showSettings()

@@ -15,13 +15,14 @@ Works on any Mac with macOS 14 or later. On a MacBook it sits around the camera;
 
 1. Download the latest `Notch-Buddy-<version>.zip` from [Releases](https://github.com/theposch/notch-buddy/releases/latest).
 2. Unzip it and move **Notch Buddy** to your Applications folder.
-3. Open it and click **Connect to Claude Code**. This adds Notch Buddy to Claude Code's settings file (`~/.claude/settings.json`) so Claude Code tells it what's happening. A backup of your settings is kept, and **Disconnect** in Settings puts them back.
+3. Open it. A short setup guide asks where you use Claude and sets up only what that needs. **Connect** adds Notch Buddy to Claude Code's settings file (`~/.claude/settings.json`) so Claude Code tells it what's happening. A backup of your settings is kept, and **Disconnect** in Settings puts them back.
 
 ## What it reads, and where it goes
 
 Notch Buddy runs on your Mac only. It has no account, no analytics and no server of its own.
 
 - **Claude Code events** come from Claude Code itself, through a small helper Notch Buddy adds to Claude Code's settings. They stay on your Mac.
+- **Chat in the Claude app** is off until you switch it on, in the setup guide or in Settings > General. Chat doesn't report to Notch Buddy, so it looks at the Claude app's window for the Stop button, which is only there while Claude writes. macOS asks you to allow this under Accessibility. It only sees the chat that's open: its name for the row, not what's in it. Nothing is saved.
 - **Usage** comes from Claude Code's status line while it runs in the Terminal.
 - **Usage without the Terminal** is off until you switch it on in Settings > Usage and accounts. It reads a login already on your Mac (Claude Code's, or the Claude desktop app's) and asks Anthropic for your usage, the same way other usage apps do. macOS asks your permission first. The login is kept in memory only and is only ever sent to Anthropic. This isn't an official Anthropic feature, so it may stop working; the status line stays as a backup.
 - **Updates**: once a day it checks this project's Releases page for a newer version and tells you. Nothing is downloaded until you click **Update**; then it downloads that version from the Releases page, checks it against the page's fingerprint, installs it and restarts.

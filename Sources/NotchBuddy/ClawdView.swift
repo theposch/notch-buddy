@@ -14,13 +14,15 @@ struct ClawdView: NSViewRepresentable {
     var step: String? = nil
     /// Something just happened (tests, a merge, …): play its animation once.
     var reaction: Notice? = nil
+    /// On a light background (the setup guide): his near-white pieces are drawn a shade darker, so they still show.
+    var light = false
 
     func makeNSView(context: Context) -> ClawdWebView { ClawdWebView() }
 
     func updateNSView(_ view: ClawdWebView, context: Context) {
         view.onWord = onWord
         view.onHobby = onHobby
-        view.show(mode, color: color, follow: follow)
+        view.show(mode, color: color, follow: follow, light: light)
         view.moveOn(at: step)
         view.react(to: reaction)
     }
@@ -40,6 +42,7 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
     private var color = Prefs.clay
     private var follow: String?
     private var outfit: String?
+    private var light = false
     private var step: String?
     private var reacted: UUID?
     /// Reactions that came in before the page finished loading.
@@ -63,9 +66,10 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// mode: working, waiting, done, life, …  color: "#D97757"  follow: another Clawd's hobby
-    func show(_ newMode: String, color newColor: String, follow newFollow: String?) {
+    func show(_ newMode: String, color newColor: String, follow newFollow: String?, light newLight: Bool = false) {
         let newOutfit = Outfit.today()
-        guard newMode != mode || newColor != color || newFollow != follow || newOutfit != outfit else { return }
+        guard newMode != mode || newColor != color || newFollow != follow || newOutfit != outfit || newLight != light else { return }
+        light = newLight
         mode = newMode
         color = newColor
         follow = newFollow
@@ -107,7 +111,7 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
 
     private func tellPage() {
         // Follow first, so a new mode starts on the followed hobby.
-        evaluateJavaScript("setColor('\(color)'); setOutfit('\(outfit ?? "")'); setAnim('\(follow ?? "")'); setMode('\(mode)');")
+        evaluateJavaScript("setLight(\(light)); setColor('\(color)'); setOutfit('\(outfit ?? "")'); setAnim('\(follow ?? "")'); setMode('\(mode)');")
     }
 
     // Clawd is just a picture: mouse clicks go to the notch behind him.

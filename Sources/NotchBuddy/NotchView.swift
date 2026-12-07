@@ -47,23 +47,19 @@ struct NotchView: View {
                 }
 
             if open {
-                Group {
-                    if model.welcome { welcome } else { panel }
-                }
-                .frame(width: size.width, height: size.height - g.barHeight, alignment: .top)
-                .padding(.top, g.barHeight)
-                .transition(.growIn)
+                panel
+                    .frame(width: size.width, height: size.height - g.barHeight, alignment: .top)
+                    .padding(.top, g.barHeight)
+                    .transition(.growIn)
 
-                if !model.welcome {
-                    topBar
-                        .frame(width: size.width, height: g.barHeight)
-                        .transition(.growIn)
-                }
+                topBar
+                    .frame(width: size.width, height: g.barHeight)
+                    .transition(.growIn)
             }
 
             HStack(spacing: 0) {
                 // Clawd in the left wing, always at its outer edge.
-                ClawdView(mode: model.welcome ? "waiting" : model.clawdMode, color: model.clawdColor, onWord: { word in
+                ClawdView(mode: model.clawdMode, color: model.clawdColor, onWord: { word in
                     withAnimation(.spring(duration: 0.32, bounce: 0.18)) { model.clawdWord = word }
                 }, onHobby: { model.hobby = $0 }, step: model.lead?.activity, reaction: model.reaction)
                 .frame(width: 48, height: 31)
@@ -146,7 +142,9 @@ struct NotchView: View {
                 if let text = hint.text { Text(text).foregroundStyle(Self.amber).fixedSize().padding(.trailing, 2) }
                 Button(hint.button) { model.allowUsage() }
                     .buttonStyle(SmallPill(fill: Self.amber))
-                    .help("macOS asks whether Notch Buddy may read the login. Choose \u{201C}Always Allow\u{201D}.")
+                    .help(model.loginsNeedingOK.isEmpty
+                          ? "Opens Accessibility in System Settings. Switch Notch Buddy on there."
+                          : "macOS asks whether Notch Buddy may read the login. Choose \u{201C}Always Allow\u{201D}.")
             }
             // Leave the camera clear on a MacBook; other screens have nothing to avoid.
             Spacer(minLength: model.geometry.hasNotch ? model.geometry.cameraWidth + 16 : 16)
@@ -253,30 +251,12 @@ struct NotchView: View {
             .modifier(Stagger(index: 0))
         }
     }
-
-    /// First launch: hello, and one button.
-    private var welcome: some View {
-        VStack(spacing: 10) {
-            Text("Hi, I'm Clawd")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-            Text("I'll show what Claude Code is doing, right here in your notch,\nand you can answer its questions from here.")
-                .font(.system(size: 12))
-                .foregroundStyle(Self.dim)
-                .multilineTextAlignment(.center)
-            Button("Connect to Claude Code", action: actions.connect)
-                .buttonStyle(Pill(fill: Self.clay, text: .black))
-                .padding(.top, 4)
-        }
-        .padding(.top, 14)
-    }
 }
 
 /// What the notch's buttons and menu do.
 struct NotchActions {
     var settings: () -> Void
     var quit: () -> Void
-    var connect: () -> Void
 }
 
 /// A small icon button in the panel's top bar.
@@ -952,22 +932,6 @@ struct ModelBadge: View {
             .padding(.vertical, 1)
             .background(Capsule().fill(Color(white: 0.16)))
             .fixedSize()
-    }
-}
-
-/// A small rounded button for Allow and Deny.
-struct Pill: ButtonStyle {
-    let fill: Color
-    let text: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(text)
-            .padding(.horizontal, 12)
-            .frame(height: 24)
-            .background(Capsule().fill(fill.opacity(configuration.isPressed ? 0.7 : 1)))
-            .contentShape(Capsule())
     }
 }
 
