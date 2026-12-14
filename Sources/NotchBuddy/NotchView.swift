@@ -46,6 +46,13 @@ struct NotchView: View {
                     Button("Quit Notch Buddy", action: actions.quit)
                 }
 
+            if open, model.showsStage, let cover = model.musicCover {
+                MusicBackdrop(cover: cover, barHeight: g.barHeight)
+                    .frame(width: size.width, height: size.height)
+                    .id(model.music?.artworkURL)
+                    .transition(.opacity)
+            }
+
             if open {
                 panel
                     .frame(width: size.width, height: size.height - g.barHeight, alignment: .top)
@@ -69,6 +76,11 @@ struct NotchView: View {
                 Spacer(minLength: g.cameraWidth)
 
                 HStack(spacing: 6) {
+                    if model.rightShowsCover {
+                        CoverButton(image: model.musicCover, size: 20, press: { _ in })
+                            .id(model.music?.artworkURL)
+                            .transition(.opacity)
+                    }
                     if model.showsSpinner { Spinner() }
                     // Several accounts: whose usage this is.
                     if model.rightIsUsage, model.severalAccounts, let account = model.followed {
@@ -158,7 +170,9 @@ struct NotchView: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if model.sessions.isEmpty {
+        if model.sessions.isEmpty, let song = model.music {
+            MusicStage(model: model, song: song, press: actions.music)
+        } else if model.sessions.isEmpty {
             allCaughtUp
         } else {
             // Redraw every second so the working time keeps counting.
@@ -176,6 +190,10 @@ struct NotchView: View {
                             sessionView(session, above: index > 0 ? items[index - 1] : nil, first: first, width: width, now: time.date)
                                 .modifier(Stagger(index: index))
                         }
+                    }
+                    if let song = model.music {
+                        MusicRow(song: song, cover: model.musicCover, now: time.date, press: actions.music)
+                            .modifier(Stagger(index: items.count))
                     }
                 }
                 .padding(.horizontal, NotchModel.listSide)
@@ -257,6 +275,13 @@ struct NotchView: View {
 struct NotchActions {
     var settings: () -> Void
     var quit: () -> Void
+    /// A music button: play/pause, skip, jump, or bring Spotify forward.
+    var music: (MusicButton) -> Void = { _ in }
+}
+
+enum MusicButton: Equatable {
+    case playPause, next, previous, open
+    case seek(TimeInterval)
 }
 
 /// A small icon button in the panel's top bar.

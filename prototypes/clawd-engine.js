@@ -4304,12 +4304,62 @@ GROUPS.push(["music", "Music"]);
     clawd(c, X0 + shake, Y0, { eyes: "shades", armL: n % 2 ? "up" : "down", armR: n % 2 ? "down" : "up", squash: hit ? 1 : 0 });
   });
 
-  // Pogo: straight up on every beat, arms in the air, a puff of dust each landing.
-  defNew("pogo", "Pogoing", "music", "Music playing", (c, t) => {
-    const { p } = beat(t), h = Math.round(Math.sin(p * Math.PI) * 6), land = p < 0.12 || p > 0.94;
-    clawd(c, X0, Y0 - h, { eyes: h > 3 ? "happy" : "closed", armL: h > 1 ? "up" : "out", armR: h > 1 ? "up" : "out", legs: h ? 3 : 0, squash: land ? 1 : 0 });
-    if (p < 0.25) { const f = Math.round(p * 12); R(c, X0 - f, 21, 2, 1, GREY); R(c, X0 + 14 + f, 21, 2, 1, GREY); }
-    if (h > 4) { R(c, X0 + 3, Y0 - h - 3, 1, 1, YEL); R(c, X0 + 12, Y0 - h - 4, 1, 1, YEL); }
+  // Robot: stiff, one pose per beat, snapping into place. An antenna blinks along.
+  // A bent arm: the upper arm where clawd() puts it, the forearm up or down at its end.
+  const limb = (c, ax, y, out, shape) => {
+    if (shape === "long") return R(c, Math.min(ax, ax + out), y, 4, 2, CL);
+    R(c, ax, y, 2, 2, CL);
+    if (shape === "elbowUp") R(c, ax + out, y - 3, 2, 5, CL);
+    if (shape === "elbowDown") R(c, ax + out, y, 2, 5, CL);
+  };
+  defNew("robot", "Robot", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), pose = n % 4;
+    const [l, r, eye] = [["elbowUp", "long", "right"], ["long", "elbowUp", "left"], ["elbowDown", "elbowDown", "open"], ["long", "long", "wide"]][pose];
+    const X = X0 + [-1, 1, 0, 0][pose], Y = Y0 + (pose === 2 ? 1 : 0), armY = Y + 4;
+    clawd(c, X, Y, { eyes: eye, armL: "none", armR: "none" });
+    limb(c, X, armY, -2, l); limb(c, X + 14, armY, 2, r);
+    R(c, X + 7, Y - 3, 1, 3, GREY); R(c, X + 7, Y - 4, 1, 1, n % 2 ? RED : GRN);     // antenna
+    if (p < 0.15) { R(c, X - 5, armY - 1, 1, 1, GREY); R(c, X + 20, armY - 1, 1, 1, GREY); }   // the snap
+  });
+
+  // Disco: the point, up to the sky and down again, under a turning ball.
+  // Spots of light sweep the room and the floor lights up on the beat.
+  defNew("disco", "Disco", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), turn = st(t, 6, 2);
+    R(c, 19, 0, 1, 2, GREY);                                                    // the ball on its string
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      if ((i === 0 || i === 3) && (j === 0 || j === 3)) continue;
+      R(c, 18 + i, 2 + j, 1, 1, (i + j + turn) % 2 ? WHITE : GREY);
+    }
+    for (let k = 0; k < 7; k++) {                                               // light from it
+      const a = t * 0.9 + k * 0.9, x = 20 + Math.round(Math.cos(a) * 18), y = 7 + Math.round(Math.abs(Math.sin(a * 1.3 + k)) * 13);
+      alpha(c, 0.75, () => R(c, x, y, 1, 1, [YEL, PINK, BLUE][k % 3]));
+    }
+    for (let i = 0; i < 10; i++) R(c, i * 4, 22, 3, 1, (i + n) % 3 === 0 ? [PINK, BLUE, YEL][n % 3] : GREY);   // the floor
+    const up = n % 2 === 0, X = X0 + (up ? 1 : -1), armY = Y0 + 4;
+    clawd(c, X, Y0 + (p < 0.15 ? 1 : 0), { eyes: up ? "happy" : "closed", armL: "down", armR: "none", squash: p < 0.15 ? 1 : 0 });
+    if (up) { R(c, X + 14, armY, 2, 2, CL); R(c, X + 16, armY - 2, 2, 2, CL); R(c, X + 18, armY - 4, 2, 2, CL); R(c, X + 20, armY - 6, 1, 2, CL); }
+    else { R(c, X + 14, armY + 1, 2, 2, CL); R(c, X + 16, armY + 3, 2, 2, CL); }
+  });
+
+  // Twirling: sways for two beats, spins all the way round on the third, ta-da on the fourth.
+  defNew("twirl", "Twirling", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), bar = n % 4;
+    if (bar === 2) {
+      const f = Math.floor(p * 6), X = X0, Y = Y0;   // front, side, back, side, front
+      if (f === 1 || f === 3) {
+        R(c, X + 5, Y, 6, 8, CL); R(c, X + 6, Y + 8, 1, 2, CL); R(c, X + 9, Y + 8, 1, 2, CL);
+        if (f === 3) R(c, X + 9, Y + 2, 1, 2, EYE);
+      } else clawd(c, X, Y, { eyes: ["right", "", "none", "", "left", "open"][f], armL: "out", armR: "out" });
+      alpha(c, 0.6, () => { R(c, X - 2, Y + 2, 1, 3, GREY); R(c, X + 17, Y + 3, 1, 3, GREY); R(c, X + 4, Y + 10, 8, 1, GREY); });
+    } else if (bar === 3) {
+      clawd(c, X0, Y0, { eyes: "happy", armL: "up", armR: "up" });
+      if (st(t, 8, 2)) { R(c, X0 - 1, Y0 - 3, 1, 1, YEL); R(c, X0 + 17, Y0 - 3, 1, 1, YEL); }
+      else { R(c, X0 + 2, Y0 - 2, 1, 1, YEL); R(c, X0 + 13, Y0 - 2, 1, 1, YEL); }
+    } else {
+      const hit = p < 0.2;
+      clawd(c, X0 + (n % 2 ? 1 : -1), Y0, { eyes: "closed", armL: n % 2 ? "out" : "down", armR: n % 2 ? "down" : "out", squash: hit ? 1 : 0 });
+    }
   });
 })();
 
@@ -4351,6 +4401,7 @@ const MODE_ANIMS = {
   out:     ["sleep"],       // usage used up: a nap until it resets
   morning: ["coffee"],      // nothing running, before 10am: mixed in with his hobbies
   night:   ["nightcap"],    // nothing running, after 11pm: mixed in with his hobbies
+  music:   ["headbang", "dj", "equalizer", "speakers", "robot", "moonwalk", "disco", "twirl"],   // Spotify playing, nothing running (moonwalk is the working one, borrowed)
   // nothing running: Clawd enjoys his day off, one hobby after another
   life:    ["fish", "read", "guitar", "bubbles", "telescope", "tea", "surf", "sax", "paint", "water",
             "balloons", "lollipop", "gaming", "headphones", "icecream", "kite", "sunbathe", "skate", "cat", "yawn"],
@@ -4358,6 +4409,7 @@ const MODE_ANIMS = {
 const MODE_WORD = {
   waiting: "Needs you", impatient: "Still waiting…", urgent: "Hey! Over here",
   stuck: "Stuck?", low: "Running low", out: "Napping", done: "Done!", idle: "", zero: "", morning: "", night: "", life: "",
+  music: "Grooving",
 };
 
 let pinned = null;   // follow another Clawd's hobby instead of picking our own
@@ -4394,6 +4446,11 @@ function swap() {
   } else if (RESTING.includes(mode) && pinned && byId[pinned]) {
     current = byId[pinned];
     nextSwap = Infinity;
+    tell(MODE_WORD[mode]);
+  } else if (mode === "music") {
+    // a new move every 8 seconds, never the same one twice in a row
+    current = byId[pick(MODE_ANIMS.music.filter(id => byId[id] && id !== current.id))];
+    nextSwap = clock + 8;
     tell(MODE_WORD[mode]);
   } else if (RESTING.includes(mode)) {
     // a new hobby every 30 seconds, never the same one twice in a row

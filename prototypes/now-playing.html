@@ -293,7 +293,7 @@ const SESSIONS = [
   { name:'Design tokens', act:'Searching for “radius”', color:'#E8C66A', secs:252, ctx:57 },
 ];
 /* What Clawd dances while music plays: one move after another. */
-const MOVES = ['equalizer', 'headbang', 'dj', 'speakers', 'pogo'];
+const MOVES = ['robot', 'moonwalk', 'disco', 'twirl', 'equalizer', 'headbang', 'dj', 'speakers'];
 const SAY = {
   music:  'Nothing running, Spotify playing. Clawd dances in the left wing, and the cover takes the right wing. Open, the music row sits under him.',
   work:   'Claude is working. Clawd works and the right wing says what he’s doing, same as today. The music row waits at the bottom of the open list.',
@@ -433,7 +433,7 @@ const DIRS = [
     pitch:'The notch turns into a visualizer: bars across the whole width with Clawd dancing in the middle. The song sits in one line on top.',
     good:'The most fun. Clawd and the bars move together.', cost:'The tallest by far, and the bars follow a made-up beat, not the real song.',
     w:520, top:true,
-    body:(s, playing) => `<div class="dC"><div class="row1">${coverBtn(34)}<div class="tx"><div class="t">${s.t}</div><div class="s">${s.a}</div></div>${ctrls(false, playing)}</div><div class="stage"><canvas class="viz"></canvas>${cv(120, 'headbang,pogo,dance')}</div><div class="line"><i data-prog style="width:${pct()}"></i></div></div>` },
+    body:(s, playing) => `<div class="dC"><div class="row1">${coverBtn(34)}<div class="tx"><div class="t">${s.t}</div><div class="s">${s.a}</div></div>${ctrls(false, playing)}</div><div class="stage"><canvas class="viz"></canvas>${cv(120, 'headbang,robot,disco')}</div><div class="line"><i data-prog style="width:${pct()}"></i></div></div>` },
 ];
 
 /* Pixel bars on the beat, drawn in the same style as Clawd's own visualizer. */
@@ -589,7 +589,7 @@ VIZ.forEach((v, i) => {
 });
 
 /* The moves, big */
-const MOVE_NAMES = { equalizer:['Visualizer','Bars pump, peaks float down'], headbang:['Headbanging','Throwing the horns'], dj:['DJing','Scratching, meters bouncing'], speakers:['Feeling the bass','Speakers thump, shades on'], pogo:['Pogoing','Straight up on every beat'] };
+const MOVE_NAMES = { equalizer:['Visualizer','Bars pump, peaks float down'], headbang:['Headbanging','Throwing the horns'], dj:['DJing','Scratching, meters bouncing'], speakers:['Feeling the bass','Speakers thump, shades on'], robot:['Robot','Stiff poses, antenna blinking'], moonwalk:['Moonwalking','Fedora, socks, one glove, a spin'], disco:['Disco','The point, under a turning ball'], twirl:['Twirling','Sway, sway, spin, ta-da'] };
 MOVES.forEach(id => {
   const d = document.createElement('div'); d.className = 'move';
   d.innerHTML = `<canvas class="clawd"></canvas><b>${MOVE_NAMES[id][0]}</b><span>${MOVE_NAMES[id][1]}</span>`;

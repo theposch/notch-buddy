@@ -447,9 +447,16 @@ final class NotchModel {
         if sessions.contains(where: { $0.state == .waiting }) { return "waiting" }
         if usageOut { return "out" }
         if usageIsLow { return "low" }
-        if sessions.contains(where: { $0.state == .working }) { return "working" }
-        return celebrating ? "done" : DayPart.now.clawdMode
+        // Music playing: he keeps dancing through Claude's work, but a finish still gets its moment.
+        // Without music, work carries on over another session's finish, as always.
+        let working = sessions.contains { $0.state == .working }
+        if celebrating, dancing || !working { return "done" }
+        if dancing { return "music" }
+        return working ? "working" : DayPart.now.clawdMode
     }
+
+    /// A song is playing, so the closed notch's Clawd dances (unless something above matters more).
+    private var dancing: Bool { music?.state == .playing }
 
     /// Clawd's colour while nothing is running. With the random setting, picked once per launch.
     private let restColor = Prefs.pickColor(avoiding: [])
@@ -467,7 +474,9 @@ final class NotchModel {
     /// The right wing, following the "right side" setting.
     var rightText: String? {
         if let line = needsLine ?? outLine ?? shown?.word { return line }
-        let word = clawdWord.isEmpty ? nil : clawdWord
+        if rightShowsCover { return nil }
+        // Dancing through Claude's work: his word would be "Grooving", so say what Claude is doing.
+        let word = clawdMode == "music" && busyCount > 0 ? "Working…" : clawdWord.isEmpty ? nil : clawdWord
         let usageText = usageLeft.map { "\($0)%" }
         switch rightSide {
         case .word: return word
@@ -481,6 +490,12 @@ final class NotchModel {
             let counted = busyCount > 1 ? "\(word) · \(busyCount)" : word
             return autoShowsUsage ? usageText ?? counted : counted
         }
+    }
+
+    /// The song's cover sits in the right wing while it plays and nothing else is going on:
+    /// nothing running or waiting, no message, and usage not low (that warning matters more).
+    var rightShowsCover: Bool {
+        music?.state == .playing && busyCount == 0 && needsLine == nil && outLine == nil && shown == nil && !usageIsLow
     }
 
     /// True when the right wing is showing usage left (it's coloured by how much is left).
@@ -517,6 +532,8 @@ final class NotchModel {
     static let listBottom: CGFloat = 8
     /// Where a row's words start, past Clawd.
     static let textInset: CGFloat = 72
+    /// The open notch while music plays and no session has a row ("Stage"): big Clawd beside the song.
+    static let stageHeight: CGFloat = 112
 
     /// The card a session becomes while it needs you: Clawd and its name, the whole command, the answers.
     @MainActor enum Card {
@@ -588,7 +605,7 @@ final class NotchModel {
             case .session(let session, _): total + height(of: session, width: width)
             }
         }
-        let body = shown.isEmpty ? empty : list
+        let body = shown.isEmpty ? (music != nil ? Self.stageHeight : empty) : list + (music != nil ? Self.rowHeight : 0)
         return CGSize(width: width, height: geometry.barHeight + body)
     }
 
@@ -641,6 +658,45 @@ final class NotchModel {
 
     /// Tests choose; otherwise it's the "Group by project" setting.
     var groupingOverride: Prefs.Grouping?
+
+    // MARK: Music
+
+    /// The song the notch shows, from the Spotify app (only while "Spotify in the notch" is on).
+    /// Nil when nothing plays, Spotify is closed, or a paused song has sat there too long.
+    private(set) var music: NowPlaying?
+    /// Its cover, once downloaded.
+    var musicCover: NSImage?
+    /// When the song was paused. Nil while it plays, or if we never saw it play.
+    @ObservationIgnored private var pausedAt: Date?
+    /// A paused song stays this long, so you can press play again, then goes.
+    static let pausedKeep: TimeInterval = 5 * 60
+
+    /// What Spotify says now. A song that was already paused when we started listening isn't shown:
+    /// only one you paused in the last few minutes is.
+    func takeSong(_ song: NowPlaying?, now: Date = Date()) {
+        guard let song else {
+            (music, pausedAt) = (nil, nil)
+            return
+        }
+        switch song.state {
+        case .playing:
+            (music, pausedAt) = (song, nil)
+        case .paused:
+            if music?.state == .playing { pausedAt = now }
+            guard let pausedAt, now.timeIntervalSince(pausedAt) < Self.pausedKeep else { music = nil; return }
+            music = song
+        }
+    }
+
+    /// The open notch is the Stage: music, and no session has a row.
+    var showsStage: Bool { music != nil && sessions.isEmpty }
+
+    /// A paused song's time is up.
+    func expireMusic(now: Date = Date()) {
+        guard music?.state == .paused, let pausedAt, now.timeIntervalSince(pausedAt) >= Self.pausedKeep else { return }
+        music = nil
+        musicCover = nil
+    }
 
     // MARK: Updating
 
@@ -1133,6 +1189,7 @@ final class NotchModel {
     /// Removes sessions whose Claude has quit or crashed without saying goodbye, and stops showing
     /// "Working" for one that's been silent for half an hour (stopped with Esc, for example).
     func tidy(now: Date = Date(), isRunning: (Int32) -> Bool = NotchModel.isRunning) {
+        expireMusic(now: now)
         // The usage window has reset: we don't know the new figure until Claude says (and Clawd wakes up).
         for i in accounts.indices {
             guard let usage = accounts[i].usage, now >= usage.resets else { continue }

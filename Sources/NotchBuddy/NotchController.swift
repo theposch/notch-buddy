@@ -42,6 +42,8 @@ final class NotchController {
     private var accountWatch: Task<Void, Never>?
     /// Chat in the Claude app, seen through its window (Settings > General).
     private let chat = ChatWatcher()
+    /// The Spotify app, read only while "Spotify in the notch" is on.
+    private let spotify = Spotify()
     private let settings = SettingsWindow()
     /// The step-by-step guide: first launch, and from Settings > General.
     private let setup = SetupWindow()
@@ -135,6 +137,20 @@ final class NotchController {
         shortcuts?.turn(on: Prefs.shortcuts)
         updates = Updater.watch { model.update = $0 }
         chat.start(model)
+        spotify.onChange = { [weak self] in
+            guard let self else { return }
+            withAnimation(.spring(duration: 0.32, bounce: 0.18)) {
+                self.model.takeSong(self.spotify.playing)
+                self.model.musicCover = self.model.music == nil ? nil : self.spotify.cover
+            }
+        }
+        followSpotifySetting()
+        watchers.append(NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Can arrive mid-draw (see NotchModel), so a moment later.
+            Task { @MainActor in self?.followSpotifySetting() }
+        })
         firstLaunch()
     }
 
@@ -233,6 +249,21 @@ final class NotchController {
                width: size.width, height: size.height)
     }
 
+    private func press(_ button: MusicButton) {
+        switch button {
+        case .playPause: spotify.playPause()
+        case .next: spotify.next()
+        case .previous: spotify.previous()
+        case .seek(let seconds): spotify.seek(to: seconds)
+        case .open: spotify.bringForward()
+        }
+    }
+
+    /// Listens to Spotify while the setting is on; nothing talks to it while it's off.
+    private func followSpotifySetting() {
+        if Prefs.spotify { spotify.start() } else if spotify.isStarted { spotify.stop() }
+    }
+
     // MARK: Buttons and menu
 
     func showSettings() { settings.show(model: model, setup: { [weak self] in self?.showSetup() }) }
@@ -245,7 +276,8 @@ final class NotchController {
     private var actions: NotchActions {
         NotchActions(
             settings: { [weak self] in self?.showSettings() },
-            quit: { NSApp.terminate(nil) }
+            quit: { NSApp.terminate(nil) },
+            music: { [weak self] button in self?.press(button) }
         )
     }
 }

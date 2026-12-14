@@ -4212,3 +4212,151 @@ defNew("bigone", "Big one!", "done", "A big change finished", (c, t) => {
     if (q > 0.4) for (let i = 0; i < 2; i++) { const r = (q * 0.8 + i / 2) % 1; alpha(c, 1 - r, () => R(c, X + 18 + r * 2, Y + 2 - r * 6, 1, 2, "#85B7EB")); }
   }
 });
+
+/* =====================================================================
+   Music — Clawd rocking out while Spotify plays. Everything moves on one
+   beat (120 a minute), counted from when the animation starts.
+   ===================================================================== */
+NEW.clear();
+GROUPS.push(["music", "Music"]);
+(() => {
+  const RED = "#E24B4A", YEL = "#FAC775", GRN = "#5DCAA5", BLUE = "#85B7EB", PINK = "#ED93B1", BLACK = "#141413", GREY = "#5f5e5a";
+  const BPM = 120;
+  const beat = t => { const b = t * BPM / 60; return { n: Math.floor(b), p: b - Math.floor(b) }; };
+  const kickOf = t => Math.exp(-beat(t).p * 5);   // 1 on the beat, fading fast
+  // Where clawd() puts his right arm, so a hand can be drawn on it.
+  const rightArm = (x, y, sq) => ({ ax: x + 14 + Math.floor(sq / 2), ay: y + sq + Math.round((8 - sq) / 2) });
+  function phones(c, X, Y) {
+    R(c, X + 2, Y - 2, 12, 1, INK); R(c, X + 1, Y - 1, 1, 1, INK); R(c, X + 14, Y - 1, 1, 1, INK);
+    R(c, X, Y, 2, 3, RED); R(c, X + 14, Y, 2, 3, RED);
+  }
+  function note(c, q, x, y, col) { alpha(c, Math.min(1, (1 - q) * 2), () => glyph(c, G.note, x + Math.round(Math.sin(q * 6) * 1.5), y - Math.round(q * 10), col)); }
+
+  // Headbanging: the head slams down on every beat, one hand throwing the horns.
+  defNew("headbang", "Headbanging", "music", "Music playing", (c, t) => {
+    const { p } = beat(t), down = p < 0.4, sq = down ? 3 : 0, X = X0 + (down ? 1 : -1), Y = Y0;
+    clawd(c, X, Y, { eyes: down ? "closed" : "happy", armL: down ? "down" : "out", armR: "up", squash: sq });
+    const { ax, ay } = rightArm(X, Y, sq);
+    R(c, ax - 1, ay - 6, 3, 1, CL); R(c, ax - 1, ay - 8, 1, 2, CL); R(c, ax + 1, ay - 8, 1, 2, CL);   // the horns
+    if (p < 0.22) {   // the hit: speed lines over the head, sweat flying off both sides
+      R(c, X + 4, Y + sq - 4, 1, 2, GREY); R(c, X + 8, Y + sq - 5, 1, 2, GREY); R(c, X + 12, Y + sq - 4, 1, 2, GREY);
+      const f = Math.round(p * 18);
+      R(c, X - 2 - f, Y + 3 - f, 1, 1, BLUE); R(c, X + 18 + f, Y + 3 - f, 1, 1, BLUE);
+    }
+    note(c, (t * 0.6) % 1, 33, Y0 + 4, YEL);
+  });
+
+  // DJ: decks in front, headphones on, one hand scratching, the other pumping on the beat.
+  // The mixer's meters bounce with the music.
+  defNew("dj", "DJing", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), X = X0, Y = 9 + (p < 0.5 ? 1 : 0);
+    clawd(c, X, Y, { eyes: "closed", armL: "none", armR: "none" });
+    phones(c, X, Y);
+    if (p < 0.5) R(c, X + 16, Y - 4, 2, 7, CL); else R(c, X + 16, Y + 4, 2, 2, CL);   // fist pump, clear of the headphones
+    const s = Math.round(Math.sin(t * 16) * 1.5);   // scratching
+    R(c, X - 1, Y + 4, 2, 2, CL); R(c, X - 3 + s, Y + 6, 3, 2, CL);
+    R(c, 0, 17, 40, 1, GREY); R(c, 1, 18, 38, 4, INK);                       // the table
+    [[1, 0], [29, 1]].forEach(([dx, i]) => {                                  // two turntables
+      R(c, dx + 1, 16, 9, 1, BLACK); R(c, dx + 2, 15, 7, 1, BLACK);
+      const spot = st(t, i ? 9 : 12, 4);
+      R(c, dx + 2 + [1, 3, 5, 3][spot], [15, 15, 16, 16][spot], 1, 1, WHITE);
+    });
+    for (let i = 0; i < 6; i++) {                                             // the meters
+      const h = Math.max(1, Math.round(kickOf(t + i * 0.04) * (2 + rnd(n * 7 + i) * 2.4) + (i === 2 || i === 3 ? 1 : 0)));
+      for (let j = 0; j < Math.min(4, h); j++) R(c, 14 + i * 2, 21 - j, 1, 1, j > 2 ? RED : j > 1 ? YEL : GRN);
+    }
+    note(c, (t * 0.5) % 1, 33, 10, PINK);
+  });
+
+  // Visualizer: equalizer bars either side pump to the beat, peaks floating down; Clawd hops in the middle.
+  defNew("equalizer", "Visualizer", "music", "Music playing", (c, t) => {
+    const BARS = [0, 4, 8, 29, 33, 37];
+    const level = (i, s) => {
+      const k = kickOf(s), bass = i === 2 || i === 3 ? 1.25 : 1;
+      return Math.min(19, Math.round((0.3 + 0.7 * k) * bass * (5 + 11 * Math.abs(Math.sin(s * (1.1 + i * 0.43) + i * 1.9)))));
+    };
+    BARS.forEach((x, i) => {
+      const h = level(i, t);
+      for (let j = 0; j < h; j += 2) R(c, x, 21 - j, 3, 1, j >= 14 ? RED : j >= 8 ? YEL : GRN);
+      let peak = h;   // the cap falls slowly from the highest recent level
+      for (let k = 1; k < 10; k++) peak = Math.max(peak, level(i, t - k * 0.05) - k * 1.2);
+      R(c, x, 21 - Math.round(peak) - 1, 3, 1, WHITE);
+    });
+    const { n, p } = beat(t), up = p < 0.3 ? Math.round(Math.sin(p / 0.3 * Math.PI) * 3) : 0;
+    clawd(c, X0, Y0 - up, { eyes: "happy", armL: n % 2 ? "up" : "out", armR: n % 2 ? "out" : "up", legs: up ? 3 : 0 });
+  });
+
+  // Feeling the bass: two speakers thump, sound rings out, Clawd in shades shakes with it.
+  defNew("speakers", "Feeling the bass", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), hit = p < 0.18;
+    [0, 31].forEach((x, side) => {
+      R(c, x, 8, 9, 14, INK); R(c, x, 8, 9, 1, GREY);
+      glyph(c, [".#.", "###", ".#."], x + 3, 10, BLACK);                         // tweeter
+      if (hit) glyph(c, [".#####.", "#######", "#######", "#######", "#######", ".#####."], x + 1, 14, BLACK);
+      else glyph(c, [".###.", "#####", "#####", "#####", ".###."], x + 2, 15, BLACK);
+      R(c, x + 4, 17, 1, 1, GREY);
+      // sound rings moving off toward Clawd
+      alpha(c, 1 - p, () => glyph(c, side ? ["..#", ".#.", ".#.", ".#.", "..#"] : ["#..", ".#.", ".#.", ".#.", "#.."], side ? x - 3 - Math.round(p * 1) : x + 9 + Math.round(p * 1), 13, side ? BLUE : PINK));
+    });
+    const shake = hit ? (st(t, 24, 2) ? 1 : -1) : 0;
+    clawd(c, X0 + shake, Y0, { eyes: "shades", armL: n % 2 ? "up" : "down", armR: n % 2 ? "down" : "up", squash: hit ? 1 : 0 });
+  });
+
+  // Robot: stiff, one pose per beat, snapping into place. An antenna blinks along.
+  // A bent arm: the upper arm where clawd() puts it, the forearm up or down at its end.
+  const limb = (c, ax, y, out, shape) => {
+    if (shape === "long") return R(c, Math.min(ax, ax + out), y, 4, 2, CL);
+    R(c, ax, y, 2, 2, CL);
+    if (shape === "elbowUp") R(c, ax + out, y - 3, 2, 5, CL);
+    if (shape === "elbowDown") R(c, ax + out, y, 2, 5, CL);
+  };
+  defNew("robot", "Robot", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), pose = n % 4;
+    const [l, r, eye] = [["elbowUp", "long", "right"], ["long", "elbowUp", "left"], ["elbowDown", "elbowDown", "open"], ["long", "long", "wide"]][pose];
+    const X = X0 + [-1, 1, 0, 0][pose], Y = Y0 + (pose === 2 ? 1 : 0), armY = Y + 4;
+    clawd(c, X, Y, { eyes: eye, armL: "none", armR: "none" });
+    limb(c, X, armY, -2, l); limb(c, X + 14, armY, 2, r);
+    R(c, X + 7, Y - 3, 1, 3, GREY); R(c, X + 7, Y - 4, 1, 1, n % 2 ? RED : GRN);     // antenna
+    if (p < 0.15) { R(c, X - 5, armY - 1, 1, 1, GREY); R(c, X + 20, armY - 1, 1, 1, GREY); }   // the snap
+  });
+
+  // Disco: the point, up to the sky and down again, under a turning ball.
+  // Spots of light sweep the room and the floor lights up on the beat.
+  defNew("disco", "Disco", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), turn = st(t, 6, 2);
+    R(c, 19, 0, 1, 2, GREY);                                                    // the ball on its string
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      if ((i === 0 || i === 3) && (j === 0 || j === 3)) continue;
+      R(c, 18 + i, 2 + j, 1, 1, (i + j + turn) % 2 ? WHITE : GREY);
+    }
+    for (let k = 0; k < 7; k++) {                                               // light from it
+      const a = t * 0.9 + k * 0.9, x = 20 + Math.round(Math.cos(a) * 18), y = 7 + Math.round(Math.abs(Math.sin(a * 1.3 + k)) * 13);
+      alpha(c, 0.75, () => R(c, x, y, 1, 1, [YEL, PINK, BLUE][k % 3]));
+    }
+    for (let i = 0; i < 10; i++) R(c, i * 4, 22, 3, 1, (i + n) % 3 === 0 ? [PINK, BLUE, YEL][n % 3] : GREY);   // the floor
+    const up = n % 2 === 0, X = X0 + (up ? 1 : -1), armY = Y0 + 4;
+    clawd(c, X, Y0 + (p < 0.15 ? 1 : 0), { eyes: up ? "happy" : "closed", armL: "down", armR: "none", squash: p < 0.15 ? 1 : 0 });
+    if (up) { R(c, X + 14, armY, 2, 2, CL); R(c, X + 16, armY - 2, 2, 2, CL); R(c, X + 18, armY - 4, 2, 2, CL); R(c, X + 20, armY - 6, 1, 2, CL); }
+    else { R(c, X + 14, armY + 1, 2, 2, CL); R(c, X + 16, armY + 3, 2, 2, CL); }
+  });
+
+  // Twirling: sways for two beats, spins all the way round on the third, ta-da on the fourth.
+  defNew("twirl", "Twirling", "music", "Music playing", (c, t) => {
+    const { n, p } = beat(t), bar = n % 4;
+    if (bar === 2) {
+      const f = Math.floor(p * 6), X = X0, Y = Y0;   // front, side, back, side, front
+      if (f === 1 || f === 3) {
+        R(c, X + 5, Y, 6, 8, CL); R(c, X + 6, Y + 8, 1, 2, CL); R(c, X + 9, Y + 8, 1, 2, CL);
+        if (f === 3) R(c, X + 9, Y + 2, 1, 2, EYE);
+      } else clawd(c, X, Y, { eyes: ["right", "", "none", "", "left", "open"][f], armL: "out", armR: "out" });
+      alpha(c, 0.6, () => { R(c, X - 2, Y + 2, 1, 3, GREY); R(c, X + 17, Y + 3, 1, 3, GREY); R(c, X + 4, Y + 10, 8, 1, GREY); });
+    } else if (bar === 3) {
+      clawd(c, X0, Y0, { eyes: "happy", armL: "up", armR: "up" });
+      if (st(t, 8, 2)) { R(c, X0 - 1, Y0 - 3, 1, 1, YEL); R(c, X0 + 17, Y0 - 3, 1, 1, YEL); }
+      else { R(c, X0 + 2, Y0 - 2, 1, 1, YEL); R(c, X0 + 13, Y0 - 2, 1, 1, YEL); }
+    } else {
+      const hit = p < 0.2;
+      clawd(c, X0 + (n % 2 ? 1 : -1), Y0, { eyes: "closed", armL: n % 2 ? "out" : "down", armR: n % 2 ? "down" : "out", squash: hit ? 1 : 0 });
+    }
+  });
+})();

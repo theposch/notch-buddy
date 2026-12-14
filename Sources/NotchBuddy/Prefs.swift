@@ -52,6 +52,9 @@ enum Prefs {
     static var celebrations: Bool { UserDefaults.standard.object(forKey: "celebrations") as? Bool ?? true }
     static var shortcuts: Bool { UserDefaults.standard.bool(forKey: "shortcuts") }
     static var hideFinished: Bool { UserDefaults.standard.bool(forKey: "hideFinished") }
+    /// "Spotify in the notch". Off until switched on, since macOS asks first.
+    static let spotifyKey = "spotify"
+    static var spotify: Bool { UserDefaults.standard.bool(forKey: spotifyKey) }
     static var rightSide: RightSide {
         RightSide(rawValue: UserDefaults.standard.string(forKey: "rightSide") ?? "") ?? .auto
     }
