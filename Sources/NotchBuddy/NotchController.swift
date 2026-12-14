@@ -44,6 +44,11 @@ final class NotchController {
     private let chat = ChatWatcher()
     /// The Spotify app, read only while "Spotify in the notch" is on.
     private let spotify = Spotify()
+    /// Your calendar, when it's switched on (Settings > General).
+    private let meetings = MeetingWatch()
+    /// Out of sight because a Focus is on and you chose "Hide the notch".
+    private var hidden = false
+    private var focusWatch: Task<Void, Never>?
     private let settings = SettingsWindow()
     /// The step-by-step guide: first launch, and from Settings > General.
     private let setup = SetupWindow()
@@ -89,6 +94,7 @@ final class NotchController {
             Task { @MainActor in
                 guard let self else { return }
                 if self.shortcuts?.isOn != Prefs.shortcuts { self.shortcuts?.turn(on: Prefs.shortcuts) }
+                self.followFocus()
                 guard NotchGeometry.bestScreen()?.frame != self.screenFrame else { return }
                 self.place()
             }
@@ -152,6 +158,14 @@ final class NotchController {
             // Can arrive mid-draw (see NotchModel), so a moment later.
             Task { @MainActor in self?.followSpotifySetting() }
         })
+        meetings.start(model)
+        // macOS doesn't say when a Focus starts or ends, so look every few seconds.
+        focusWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                self?.followFocus()
+            }
+        }
         firstLaunch()
     }
 
@@ -170,8 +184,23 @@ final class NotchController {
         model.geometry = NotchGeometry(screen: screen)
         panel.setFrame(topCentre(CGSize(width: min(Self.room.width, screenFrame.width),
                                         height: min(Self.room.height, screenFrame.height))), display: true)
-        panel.orderFrontRegardless()
+        if !hidden { panel.orderFrontRegardless() }
         setOpen(false, animated: false)
+    }
+
+    /// "Hide the notch" during a Focus or a call: Clawd leaves when one starts and is back when it ends.
+    private func followFocus() {
+        let hide = (Prefs.duringFocus == .hide && Focus.isOn) || (Calls.during == .hide && (Calls.inOne || Calls.presenting))
+        guard hide != hidden else { return }
+        hidden = hide
+        if hide {
+            peeking?.cancel(); peeking = nil
+            pending?.cancel(); pending = nil
+            setOpen(false, animated: false)
+            panel.orderOut(nil)
+        } else {
+            place()
+        }
     }
 
     /// Whether the mouse is over the black shape.
@@ -185,6 +214,7 @@ final class NotchController {
     }
 
     private func mouseMoved() {
+        guard !hidden else { return }
         let inside = mouseInside
         // Only the black shape takes clicks; everywhere else they go to what's underneath.
         panel.ignoresMouseEvents = !inside
@@ -219,7 +249,7 @@ final class NotchController {
     /// Claude needs you, or something worth celebrating happened: open for a few seconds, like a call arriving on a phone, then close
     /// again unless the mouse came over.
     private func peek() {
-        guard Prefs.peek, !model.isOpen else { return }
+        guard Prefs.peek, !model.isOpen, !hidden, !Quiet.isOn else { return }
         setOpen(true, animated: true)
         panel.ignoresMouseEvents = !mouseInside   // clicks beside it still go to what's underneath
         peeking?.cancel()

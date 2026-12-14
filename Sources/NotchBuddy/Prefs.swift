@@ -80,6 +80,22 @@ enum Prefs {
         Grouping(rawValue: UserDefaults.standard.string(forKey: "groupByProject") ?? "") ?? .many
     }
 
+    /// What Notch Buddy does while a Focus is on (Settings > General).
+    enum DuringFocus: String, CaseIterable {
+        case quiet, hide
+
+        var title: String {
+            switch self {
+            case .quiet: "Stay quiet"
+            case .hide: "Hide the notch"
+            }
+        }
+    }
+
+    static var duringFocus: DuringFocus {
+        DuringFocus(rawValue: UserDefaults.standard.string(forKey: "duringFocus") ?? "") ?? .quiet
+    }
+
     /// Which screen the notch sits on.
     enum ScreenChoice: String, CaseIterable {
         case builtIn, external
@@ -149,9 +165,9 @@ enum Prefs {
         defaults.string(forKey: moment.key) ?? (defaults.bool(forKey: moment.oldSwitch) ? moment.standard : silent)
     }
 
-    /// Plays the sound picked for a moment, unless it's "None" or a Focus is on.
+    /// Plays the sound picked for a moment, unless it's "None", a Focus is on, or you're in a meeting.
     static func play(_ moment: Moment) {
-        guard !Focus.isOn else { return }
+        guard !Quiet.isOn else { return }
         preview(sound(for: moment))
     }
 

@@ -160,6 +160,12 @@ struct NotchView: View {
             }
             // Leave the camera clear on a MacBook; other screens have nothing to avoid.
             Spacer(minLength: model.geometry.hasNotch ? model.geometry.cameraWidth + 16 : 16)
+            // Keeping quiet? Say why, so a silent Clawd doesn't look broken.
+            if let why = Quiet.reason {
+                Label(why, systemImage: "bell.slash").font(.system(size: 11)).foregroundStyle(Self.dim).fixedSize()
+                    .help("No sounds and no popping open for now. Change this in Settings > General.")
+                    .padding(.trailing, 4)
+            }
             if let update = model.update { UpdateButton(model: model, update: update) }
             HeaderButton(symbol: "gearshape", help: "Settings", action: actions.settings)
             HeaderButton(symbol: "power", help: "Quit Notch Buddy", action: actions.quit)

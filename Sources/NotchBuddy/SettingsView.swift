@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import ServiceManagement
 import SwiftUI
 
@@ -352,6 +353,13 @@ struct GeneralPane: View {
     @AppStorage("screen") private var screen = Prefs.ScreenChoice.builtIn.rawValue
     @State private var openAtLogin = LoginItem.isOn
     @State private var focusNeedsAsking = Focus.needsAsking
+    @AppStorage("duringFocus") private var duringFocus = Prefs.DuringFocus.quiet.rawValue
+    @AppStorage("duringCall") private var duringCall = Calls.During.quiet.rawValue
+    @AppStorage(Meetings.setting) private var calendar = false
+    @AppStorage(Meetings.quietSetting) private var calendarQuiet = true
+    @State private var calendarAllowed = Meetings.isAllowed
+    @State private var calendars = Meetings.calendars(in: EKEventStore())
+    @State private var skipped = Meetings.skipped
     @State private var connected = false
     @State private var problem: String?
     @AppStorage(ChatWatch.setting) private var chat = false
@@ -373,12 +381,53 @@ struct GeneralPane: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingsRow(label: "Quiet during Focus", text: "No sounds and no peeking while a Focus is on. Works when \u{201C}Share Focus Status\u{201D} is on in Focus settings.") {
+            SettingsRow(label: "During a Focus", text: (duringFocus == Prefs.DuringFocus.hide.rawValue ? "Clawd leaves the notch until the Focus ends." : "No sounds and no peeking while a Focus is on.") + " Works when \u{201C}Share Focus Status\u{201D} is on in Focus settings.") {
+                Picker("During a Focus", selection: $duringFocus) {
+                    ForEach(Prefs.DuringFocus.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
                 if focusNeedsAsking {
                     Button("Allow\u{2026}") { Focus.ask { _ in Task { @MainActor in focusNeedsAsking = Focus.needsAsking } } }
                 } else {
                     Button("Open Focus Settings\u{2026}") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension")!)
+                    }
+                }
+            }
+            SettingsRow(label: "On a call or presenting", text: duringCall == Calls.During.hide.rawValue ? "Clawd leaves the notch while an app is using the microphone, or your screen is mirrored." : duringCall == Calls.During.quiet.rawValue ? "No sounds and no popping open while an app is using the microphone, or your screen is mirrored." : "Calls and mirroring change nothing.") {
+                Picker("During a call", selection: $duringCall) {
+                    ForEach(Calls.During.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
+
+        SettingsGroup(title: "Calendar", footer: "Notch Buddy reads the names and times of today\u{2019}s events, on this Mac only. Nothing is saved or sent anywhere. Choose how early the heads-up comes in Messages.") {
+            SettingsRow(label: "Use my calendar",
+                        text: calendar && !calendarAllowed ? "Allow Notch Buddy under Calendars in System Settings." : "Clawd rings a bell a few minutes before a meeting starts.") {
+                if calendar && !calendarAllowed && !Meetings.needsAsking {
+                    Button("Open System Settings\u{2026}") { Meetings.openSystemSettings() }
+                }
+                Toggle("Use my calendar", isOn: Binding(get: { calendar }, set: { on in
+                    calendar = on
+                    if on { Meetings.ask { allowed in Task { @MainActor in calendarAllowed = allowed; calendars = Meetings.calendars(in: EKEventStore()) } } }
+                })).labelsHidden().toggleStyle(.switch)
+            }
+            if calendar {
+                SettingsRow(label: "Quiet during meetings", text: "No sounds and no peeking while you\u{2019}re in one, like a Focus.") {
+                    Toggle("Quiet during meetings", isOn: $calendarQuiet).labelsHidden().toggleStyle(.switch)
+                }
+                if !calendars.isEmpty {
+                    SettingsRow(label: "Calendars", text: skipped.isEmpty ? "All of them count." : "\(calendars.count - skipped.intersection(calendars.map(\.id)).count) of \(calendars.count) count.") {
+                        Menu("Choose\u{2026}") {
+                            ForEach(calendars, id: \.id) { calendar in
+                                Toggle(calendar.name, isOn: Binding(get: { !skipped.contains(calendar.id) }, set: { on in
+                                    if on { skipped.remove(calendar.id) } else { skipped.insert(calendar.id) }
+                                    UserDefaults.standard.set(Array(skipped), forKey: Meetings.skipSetting)
+                                }))
+                            }
+                        }
+                        .fixedSize()
                     }
                 }
             }
@@ -421,6 +470,7 @@ struct GeneralPane: View {
         .task {
             while !Task.isCancelled {
                 chatAllowed = ChatWatch.isAllowed
+                calendarAllowed = Meetings.isAllowed
                 try? await Task.sleep(for: .seconds(1))
             }
         }

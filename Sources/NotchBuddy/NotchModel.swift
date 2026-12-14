@@ -284,6 +284,8 @@ final class NotchModel {
     var desktopOrg: String? { didSet { if desktopOrg != oldValue { nameAccounts() } } }
     /// What got done today, for the empty notch.
     private(set) var today = Today.load()
+    /// The meeting you're in right now, when your calendar is switched on.
+    var meeting: Meeting?
     /// When we last heard from Claude Code at all.
     private(set) var lastHeard: Date?
     /// Usage from the logins on this Mac (set by the app; tests leave them out).

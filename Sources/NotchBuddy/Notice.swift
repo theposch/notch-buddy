@@ -18,6 +18,8 @@ struct Notice: Equatable {
         case preview, bigChange
         // Limits
         case usageLow, usagePace, usageOut, usageReset, memoryFull, makingRoom
+        // Your day
+        case meetingSoon
         // Clawd only, never on the closed notch: they happen too often to be news.
         case testsPassed, helpersDone
     }
@@ -62,6 +64,7 @@ struct Notice: Equatable {
         case .usageLow, .usagePace, .memoryFull: "sweat"
         case .usageReset: "coffee"
         case .makingRoom: "compact"
+        case .meetingSoon: "bell"
         case .helpersDone: "highfive"
         }
     }
@@ -189,7 +192,7 @@ extension Notice.Kind {
         case .askToRun, .question, .plan, .stillWaiting: .needs
         case .error, .testsBroke, .usageLow, .usagePace, .memoryFull: .bad
         case .todosDone, .finished, .longFinished, .testsFixed, .checksPassed, .merged, .usageReset, .testsPassed: .good
-        case .started, .committed, .pushed, .prOpened, .preview, .bigChange, .helpersDone: .progress
+        case .started, .committed, .pushed, .prOpened, .preview, .bigChange, .helpersDone, .meetingSoon: .progress
         case .stopped, .usageOut, .makingRoom: .quiet
         }
     }
@@ -233,6 +236,7 @@ extension Notice.Kind {
         case .usageReset: "Usage resets"
         case .memoryFull: "The conversation is nearly full"
         case .makingRoom: "Claude makes room in it"
+        case .meetingSoon: "A meeting starts"
         case .testsPassed: "Tests pass"
         case .helpersDone: "Helpers finish"
         }
@@ -257,6 +261,7 @@ extension Notice.Kind {
         case .bigChange: Limit(before: "over", options: [200, 500, 1000, 2000], unit: "lines", standard: 500)
         case .usageLow: Limit(before: "under", options: [5, 10, 15, 20, 25, 30, 40, 50], unit: "%", standard: 10)
         case .memoryFull: Limit(before: "at", options: [70, 80, 90, 95], unit: "%", standard: 90)
+        case .meetingSoon: Limit(before: "in", options: [1, 2, 5, 10, 15], unit: "min", standard: 5)
         default: nil
         }
     }
@@ -289,6 +294,7 @@ extension Notice.Kind {
         case .usageReset: "Fresh 5 hours"
         case .memoryFull: "Memory \(Prefs.limit(self))% full"
         case .makingRoom: "Making room\u{2026}"
+        case .meetingSoon: "Standup in \(Prefs.limit(self))m"
         case .testsPassed: "Tests pass"
         case .helpersDone: "Helpers done"
         }
@@ -296,7 +302,7 @@ extension Notice.Kind {
 
     /// The ones that start switched on: things you'd act on, or want to know right away.
     static let important: Set<Notice.Kind> = [.askToRun, .question, .plan, .stillWaiting, .finished, .longFinished, .error,
-                                              .testsBroke, .testsFixed, .merged, .usageLow, .usagePace, .usageOut, .memoryFull]
+                                              .testsBroke, .testsFixed, .merged, .usageLow, .usagePace, .usageOut, .memoryFull, .meetingSoon]
 
     /// Settings groups them by topic.
     static let topics: [(title: String, note: String?, kinds: [Notice.Kind])] = [
@@ -306,6 +312,7 @@ extension Notice.Kind {
         ("Git and GitHub", nil, [.committed, .pushed, .prOpened, .checksPassed, .merged]),
         ("Your project", nil, [.preview, .bigChange]),
         ("Limits", nil, [.usageLow, .usagePace, .usageOut, .usageReset, .memoryFull, .makingRoom]),
+        ("Your day", "Needs your calendar, which you switch on in General.", [.meetingSoon]),
     ]
 
     /// Everything Settings lists (the Clawd-only ones aren't there).
