@@ -24,9 +24,9 @@ swift test >&2
 scripts/bundle.sh "$APP" "$VERSION" "$FEED"
 
 if [ -n "${SIGN_ID:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+    codesign --force --options runtime --timestamp --entitlements scripts/NotchBuddy.entitlements --sign "$SIGN_ID" "$APP"
 else
-    codesign --force --sign - "$APP"
+    codesign --force --entitlements scripts/NotchBuddy.entitlements --sign - "$APP"
     echo "Note: no SIGN_ID, so this copy is only signed for this Mac." >&2
 fi
 

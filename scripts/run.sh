@@ -12,6 +12,6 @@ fi
 
 scripts/bundle.sh "$APP" "0.0-dev"
 # A local signature so macOS lets it run. Real signing happens in release.sh.
-codesign --force --sign - "$APP" >/dev/null
+codesign --force --entitlements scripts/NotchBuddy.entitlements --sign - "$APP" >/dev/null
 open "$APP"
 echo "Started $APP"

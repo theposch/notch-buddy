@@ -31,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Clicking a session brings its Terminal tab forward.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Clicking a session brings its Terminal tab forward, and with Spotify switched on in Settings, the notch shows what’s playing and its buttons control it.</string>
   <key>NSFocusStatusUsageDescription</key><string>Notch Buddy stays quiet while a Focus is on.</string>
   <key>NBReleasesURL</key><string>$FEED</string>
 </dict></plist>

@@ -4,6 +4,8 @@ import AppKit
 switch CommandLine.arguments.dropFirst().first {
 case "hook": HookHelper.run()
 case "statusline": StatusLine.run(previous: CommandLine.arguments.dropFirst(2).first)
+// For checking a build against the real Spotify app, without opening the notch.
+case "spotify-check": SpotifyCheck.run(seconds: CommandLine.arguments.dropFirst(2).first.flatMap(Double.init) ?? 0)
 default: break
 }
 
