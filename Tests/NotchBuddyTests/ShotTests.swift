@@ -171,3 +171,30 @@ struct ShotTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
+
+/// How long screenshots are kept is yours to choose, and they can all go at once.
+@Suite(.serialized)
+struct ShotKeepingTests {
+    @Test func keptForAWeekUnlessYouChoose() {
+        let defaults = UserDefaults.standard, before = defaults.object(forKey: Shots.keepSetting)
+        defer { defaults.set(before, forKey: Shots.keepSetting) }
+        defaults.removeObject(forKey: Shots.keepSetting)
+        #expect(Shots.keptDays == 7)
+        defaults.set(1, forKey: Shots.keepSetting)
+        #expect(Shots.keptFor == 24 * 3600)
+        defaults.set(999, forKey: Shots.keepSetting)        // not one of the choices
+        #expect(Shots.keptDays == 7)
+    }
+
+    @Test func deleteNowEmptiesTheFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nb-shots-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data([1]).write(to: folder.appending(path: "a.png"))
+        try Data([2]).write(to: folder.appending(path: "b.png"))
+        #expect(Shots.count(in: folder) == 2)
+        Shots.clear(in: folder)
+        #expect(Shots.count(in: folder) == 0)
+    }
+}
+

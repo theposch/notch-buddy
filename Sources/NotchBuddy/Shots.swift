@@ -12,9 +12,21 @@ struct Shot: Equatable, Sendable {
 /// in the session you picked. Claude Code asks Notch Buddy's helper about every message you send;
 /// the helper answers with where the picture is, and Claude looks at it.
 enum Shots {
-    /// Kept beside the app's other files, and tidied after a week.
+    /// Kept beside the app's other files, and tidied after a week unless you choose otherwise in Settings.
     static var folder: URL { EventSocket.folder.appending(path: "Screenshots") }
-    static let keptFor: Double = 7 * 24 * 3600
+    static let keepSetting = "shotDays", keepChoices = [1, 7, 30]
+    static var keptDays: Int { let days = UserDefaults.standard.integer(forKey: keepSetting); return keepChoices.contains(days) ? days : 7 }
+    static var keptFor: Double { Double(keptDays) * 24 * 3600 }
+
+    /// Deletes every kept screenshot now. Ones still waiting on a session go too, so the caller takes them off first.
+    static func clear(in folder: URL = folder) {
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+    static func count(in folder: URL = folder) -> Int {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).count
+    }
     /// How long the helper waits for the app to say what's attached. Your message waits with it.
     static let wait: Double = 1
 
@@ -85,7 +97,7 @@ enum Shots {
         return !pictures.isEmpty
     }
 
-    /// Old screenshots go after a week.
+    /// Old screenshots go after a week, or however long you chose.
     static func tidy(now: Date = Date(), in folder: URL = folder) {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for file in files {

@@ -20,7 +20,9 @@ final class NotchPanel: NSPanel {
         acceptsMouseMovedEvents = true
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Only while you type a reply: the rest of the time the notch never takes the keyboard.
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
 }
 
@@ -109,6 +111,19 @@ final class NotchController {
         })
 
         model.onPeek = { [weak self] in self?.peek() }
+        // A reply box opened: take the keyboard without pulling you out of the app you're in.
+        // Closed: hand it back to whatever had it.
+        model.onCompose = { [weak self] on in
+            guard let self else { return }
+            self.panel.takesKeys = on
+            if on {
+                self.panel.makeKey()
+            } else {
+                self.panel.orderOut(nil)
+                self.panel.orderFrontRegardless()
+                self.mouseMoved()
+            }
+        }
         Task.detached { Shots.tidy() }
         let terminal = Account.terminalLogin()
         model.terminalOrg = terminal?.org
@@ -199,6 +214,8 @@ final class NotchController {
             peeking?.cancel()
             peeking = nil
         }
+        // Typing a reply: the notch stays open while the mouse wanders off.
+        if model.isComposing, !inside { pending?.cancel(); pending = nil; return }
         guard inside != model.isOpen else { pending?.cancel(); pending = nil; return }
         // Wait a moment first, so the mouse passing by on its way to the menu bar doesn't open it.
         guard pending == nil else { return }
@@ -232,7 +249,7 @@ final class NotchController {
             try? await Task.sleep(for: .seconds(4))
             guard let self, !Task.isCancelled else { return }
             self.peeking = nil
-            if !self.mouseInside { self.setOpen(false, animated: true) }
+            if !self.mouseInside, !self.model.isComposing { self.setOpen(false, animated: true) }
         }
     }
 
