@@ -4,6 +4,7 @@ A little helper that lives in your Mac's notch and keeps an eye on Claude Code f
 
 - **See every session at a glance.** Open the notch to see what each Claude Code session is doing, which ones are done, and which ones need you.
 - **Answer without switching windows.** Allow or deny a step right from the notch, or click a session to jump to it: the conversation in the Claude app, the tab in Terminal or iTerm2, the pane in WezTerm, kitty or tmux, the project window in Cursor, VS Code, Zed or a JetBrains editor.
+- **Show Claude what you mean.** Take a screenshot, draw on it, and hand it to the session you choose.
 - **Know your limits.** Usage left in your 5-hour and weekly limits, for one Claude account or several, and when you'd run out at your current pace.
 - **Keep many sessions tidy.** Sessions in the same project fold under its name.
 - **Hear about what matters.** Short messages on the closed notch ("Tests failed", "Plan ready", "Back at 7:00 PM"), and you choose which ones.
@@ -22,6 +23,7 @@ Works on any Mac with macOS 14 or later. On a MacBook it sits around the camera;
 Notch Buddy runs on your Mac only. It has no account, no analytics and no server of its own.
 
 - **Claude Code events** come from Claude Code itself, through a small helper Notch Buddy adds to Claude Code's settings. They stay on your Mac.
+- **Screenshots for Claude**: press ⌥⌘4 (or the camera in the open notch, or right-click a session), drag out part of the screen, mark it up, and pick a session. The picture is saved on your Mac, in Notch Buddy's own folder, and Claude Code is told where it is with the next message you send in that session. You can also drop any picture onto a session's row (a file, or the thumbnail macOS shows after a normal screenshot); Notch Buddy keeps a copy for it. Copies are deleted after a week. macOS asks to let Notch Buddy record the screen the first time.
 - **Chat in the Claude app** is off until you switch it on, in the setup guide or in Settings > General. Chat doesn't report to Notch Buddy, so it looks at the Claude app's window for the Stop button, which is only there while Claude writes. macOS asks you to allow this under Accessibility. It only sees the chat that's open: its name for the row, not what's in it. Nothing is saved.
 - **Usage** comes from Claude Code's status line while it runs in the Terminal.
 - **Usage without the Terminal** is off until you switch it on in Settings > Usage and accounts. It reads a login already on your Mac (Claude Code's, or the Claude desktop app's) and asks Anthropic for your usage, the same way other usage apps do. macOS asks your permission first. The login is kept in memory only and is only ever sent to Anthropic. This isn't an official Anthropic feature, so it may stop working; the status line stays as a backup.

@@ -59,6 +59,8 @@ struct Session: Identifiable {
     /// Its own colour, used when the colour setting is "random".
     var color: String
     var place = Place()
+    /// Screenshots that go to Claude with your next message here.
+    var shots: [Shot] = []
 
     var clawdMode: String {
         switch state {
@@ -811,7 +813,7 @@ final class NotchModel {
         let strip = usageStripWidth(short: shortUsageStrip)
         guard geometry.hasNotch else {
             // Usage, a gap, then Update (when there is one), Settings and Quit, all in one line.
-            return max(NotchGeometry.openWidthWithoutCamera, strip + 36 + 24 + 56 + (update == nil ? 0 : Self.smallButtonWidth("Update") + 6))
+            return max(NotchGeometry.openWidthWithoutCamera, strip + 36 + 24 + 84 + (update == nil ? 0 : Self.smallButtonWidth("Update") + 6))
         }
         // Wide enough that usage left and the buttons fit either side of the camera.
         return max(NotchGeometry.openSize.width, geometry.cameraWidth + 2 * 175, geometry.cameraWidth + 2 * (strip + 26))
@@ -951,6 +953,12 @@ final class NotchModel {
             return
         }
         guard let id = event["session_id"] as? String, id != Self.exampleID else { reply?.cancel(); return }
+        // You sent a message: its helper is asking whether screenshots go with it. Answer and hang up.
+        var reply = reply
+        if name == "UserPromptSubmit" {
+            if let context = takeShots(for: id) { reply?.send(context) } else { reply?.cancel() }
+            reply = nil
+        }
         let folder = (event["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Claude"
         let tool = event["tool_name"] as? String
 
@@ -1368,6 +1376,32 @@ final class NotchModel {
         queue.removeAll { Date().timeIntervalSince($0.at) > Notice.stale }
         guard let next = queue.indices.max(by: { (queue[$0].notice.rank, -$0) < (queue[$1].notice.rank, -$1) }) else { return }
         show(queue.remove(at: next).notice)
+    }
+
+    // MARK: Screenshots
+
+    /// The sessions a screenshot can go to: Claude Code ones, which ask our helper about each message.
+    /// (Chat in the Claude app doesn't, so it can't take one.)
+    var shotTargets: [Session] { rows.filter { $0.id != ChatWatch.sessionID && $0.id != Self.exampleID } }
+
+    /// Holds a screenshot for a session until you send your next message there.
+    func attach(_ shot: Shot, to id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.snappy) { all[i].shots.append(shot) }
+    }
+
+    /// Changed your mind: nothing goes with the next message after all.
+    func dropShots(from id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.snappy) { all[i].shots = [] }
+    }
+
+    /// What to tell Claude about a session's waiting screenshots, which are then on their way.
+    func takeShots(for id: String) -> String? {
+        guard let i = all.firstIndex(where: { $0.id == id }), !all[i].shots.isEmpty else { return nil }
+        let context = Shots.context(for: all[i].shots)
+        all[i].shots = []
+        return context
     }
 
     /// Clawd's short "done" dance before he goes back to his day off.

@@ -727,11 +727,17 @@ struct ShortcutsPane: View {
         }
 
         SettingsGroup {
-            SettingsRow(label: "Keyboard shortcuts", text: "They answer the request at the top of the notch.") {
+            SettingsRow(label: "Keyboard shortcuts", text: "Allow and Deny answer the request at the top of the notch.") {
                 Toggle("Keyboard shortcuts", isOn: $shortcuts).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(label: "Allow") { HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "Y") } }
             SettingsRow(label: "Deny") { HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "N") } }
+        }
+
+        SettingsGroup(footer: "Drag out part of the screen, mark it up with arrows, boxes and labels, and pick a session. It goes to Claude with the next message you send there. macOS asks to let Notch Buddy record the screen the first time.") {
+            SettingsRow(label: "Screenshot for Claude", text: "Also the camera button in the open notch, and a right-click on any session.") {
+                HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "4") }
+            }
         }
         .opacity(1)
     }
