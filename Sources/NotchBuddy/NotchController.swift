@@ -143,6 +143,7 @@ final class NotchController {
                 self.model.takeSong(self.spotify.playing)
                 self.model.musicCover = self.model.music == nil ? nil : self.spotify.cover
             }
+            self.model.spotifyRefused = Prefs.spotify && self.spotify.access == .denied
         }
         followSpotifySetting()
         watchers.append(NotificationCenter.default.addObserver(
@@ -262,6 +263,7 @@ final class NotchController {
     /// Listens to Spotify while the setting is on; nothing talks to it while it's off.
     private func followSpotifySetting() {
         if Prefs.spotify { spotify.start() } else if spotify.isStarted { spotify.stop() }
+        if !Prefs.spotify { model.spotifyRefused = false }
     }
 
     // MARK: Buttons and menu

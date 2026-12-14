@@ -69,6 +69,25 @@ struct SpotifyTests {
         }
     }
 
+    /// What macOS's answer to "may we?" means.
+    @Test func permissionAnswers() {
+        #expect(Spotify.access(for: noErr, was: .unknown) == .allowed)
+        #expect(Spotify.access(for: OSStatus(errAEEventNotPermitted), was: .unknown) == .denied)
+        // Allowed later in System Settings.
+        #expect(Spotify.access(for: noErr, was: .denied) == .allowed)
+        // "Would have to ask you" and "Spotify isn't running" tell us nothing new.
+        #expect(Spotify.access(for: OSStatus(errAEEventWouldRequireUserConsent), was: .unknown) == .unknown)
+        #expect(Spotify.access(for: OSStatus(procNotFound), was: .denied) == .denied)
+    }
+
+    /// Off until you switch it on, so nobody gets a permission popup they didn't ask for.
+    @Test func offByDefault() {
+        let defaults = UserDefaults(suiteName: "spotify-default-\(UUID())")!
+        Prefs.register(defaults)
+        #expect(defaults.bool(forKey: Prefs.spotifyKey) == false)
+        #expect(Spotify.settingsPage.absoluteString.hasSuffix("Privacy_Automation"))
+    }
+
     @Test func everyScriptCompiles() {
         for script in [Spotify.read] + ["playpause", "next track", "previous track", "set player position to 1.00"].map(Spotify.command) {
             var error: NSDictionary?

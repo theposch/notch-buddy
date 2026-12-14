@@ -355,6 +355,7 @@ struct GeneralPane: View {
     @State private var connected = false
     @State private var problem: String?
     @AppStorage(ChatWatch.setting) private var chat = false
+    @AppStorage(Prefs.spotifyKey) private var spotify = false
     @State private var chatAllowed = ChatWatch.isAllowed
 
     var body: some View {
@@ -421,6 +422,16 @@ struct GeneralPane: View {
             while !Task.isCancelled {
                 chatAllowed = ChatWatch.isAllowed
                 try? await Task.sleep(for: .seconds(1))
+            }
+        }
+
+        SettingsGroup(title: "Spotify", footer: "Notch Buddy asks the Spotify app on this Mac what\u{2019}s playing, and its buttons press Spotify\u{2019}s. It never opens Spotify by itself, and nothing is sent anywhere. macOS asks you once before it can.") {
+            SettingsRow(label: "Show Spotify in the notch",
+                        text: spotify && model.spotifyRefused ? "macOS was told no. Switch Spotify on for Notch Buddy under Automation in System Settings." : "Clawd dances while a song plays, with the cover and buttons in the notch.") {
+                if spotify && model.spotifyRefused {
+                    Button("Open Settings\u{2026}") { NSWorkspace.shared.open(Spotify.settingsPage) }
+                }
+                Toggle("Show Spotify in the notch", isOn: $spotify).labelsHidden().toggleStyle(.switch)
             }
         }
 

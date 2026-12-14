@@ -1,6 +1,6 @@
 # Plan: Spotify in the notch
 
-**Status:** planned, not built. Mockup: `prototypes/now-playing.html` (the "Stage" and "Blurred cover" sections).
+**Status:** built on the `spotify-notch` branch (steps 1–6), not released yet. Mockup: `prototypes/now-playing.html` (the "Stage" and "Blurred cover" sections).
 
 ## What we're building
 
@@ -50,7 +50,7 @@ Each step ends with something we can see working.
 3. **Give Clawd a "music" mode** (`Resources/clawd.html`). The moves: headbang, dj, equalizer, speakers, robot, moonwalk, disco, twirl (pogo was dropped). Add a `music` mode that rotates through them every 8 seconds, then rebuild the prototype and website engines. *Done when:* a test checks every music move exists in the page, like the setup-guide test does.
 4. **Build the views** (`NotchView.swift`). The Stage view, the blurred-cover background with its fade to black, the music row for when sessions are running, and the cover in the closed right wing. Clicking the cover opens Spotify. *Done when:* it matches the mockup on a real notch, closed and open, playing and paused, with and without Claude running.
 5. **Settings** (`SettingsView.swift`, `Prefs.swift`). A "Spotify in the notch" switch, **off by default**. Turning it on starts listening to Spotify and triggers the permission popup. A short line appears when macOS permission is missing, with a button that opens the right System Settings page. *Done when:* nothing talks to Spotify while it's off, turning it on asks for permission once, and turning it off removes music everywhere right away. Steps 1–4 are built behind this switch, so they can land before it exists.
-6. **Ship it.** Release notes and a line on the website in the usual voice.
+6. **Ship it.** Release notes in `docs/release-notes-0.6.md`. The website line is left out for now (decided 2026-12-14).
 
 ## Risks
 

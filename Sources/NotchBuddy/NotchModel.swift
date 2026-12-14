@@ -666,6 +666,8 @@ final class NotchModel {
     private(set) var music: NowPlaying?
     /// Its cover, once downloaded.
     var musicCover: NSImage?
+    /// "Spotify in the notch" is on, but you told macOS no: Settings says how to allow it.
+    var spotifyRefused = false
     /// When the song was paused. Nil while it plays, or if we never saw it play.
     @ObservationIgnored private var pausedAt: Date?
     /// A paused song stays this long, so you can press play again, then goes.

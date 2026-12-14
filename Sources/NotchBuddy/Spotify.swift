@@ -47,7 +47,7 @@ struct NowPlaying: Equatable, Sendable {
 /// it's running, and the app is checked before each one too.
 @MainActor
 final class Spotify {
-    static let bundleID = "com.spotify.client"
+    nonisolated static let bundleID = "com.spotify.client"
     /// Spotify announces this to the whole Mac when it plays, pauses or changes song.
     static let changedNotice = Notification.Name("com.spotify.client.PlaybackStateChanged")
     /// Between the fields the read script returns (a character no song title has).
@@ -55,6 +55,9 @@ final class Spotify {
 
     /// Whether macOS lets Notch Buddy control Spotify.
     enum Access: Equatable { case unknown, allowed, denied }
+
+    /// Where you change your mind: Privacy & Security > Automation.
+    static let settingsPage = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
 
     private(set) var playing: NowPlaying?
     private(set) var cover: NSImage?
@@ -66,6 +69,8 @@ final class Spotify {
     private var covers: [URL: NSImage] = [:]
     private var coverOrder: [URL] = []
     private var loadingCover: URL?
+    /// Waiting for macOS to say whether we may (it may be showing you its popup).
+    private var asking = false
 
     static var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
 
@@ -93,14 +98,59 @@ final class Spotify {
     func stop() {
         for (center, observer) in observers { center.removeObserver(observer) }
         observers = []
+        asking = false
         update(nil)
     }
 
     /// Reads the song again. Quietly does nothing while Spotify is closed.
     func refresh() {
+        guard Self.isRunning else { update(nil); return }
+        // Until macOS has said yes, ask it first, off to the side: the first time, it shows you a popup
+        // and waits for your answer, and a script sent from here would freeze the notch meanwhile.
+        guard access == .allowed else { return checkAccess() }
         let before = access
-        let song = Self.isRunning ? run(Self.read).flatMap { NowPlaying.parse($0, at: Date()) } : nil
+        let song = run(Self.read).flatMap { NowPlaying.parse($0, at: Date()) }
         if !update(song), access != before { onChange?() }
+    }
+
+    /// Asks macOS whether we may control Spotify: with its popup the first time, quietly after you
+    /// said no (so allowing it later in System Settings is noticed the next time Spotify changes).
+    private func checkAccess() {
+        guard !asking else { return }
+        asking = true
+        let ask = access == .unknown
+        Task { [weak self] in
+            let status = await Task.detached { Spotify.permission(ask: ask) }.value
+            guard let self, self.asking else { return }
+            self.asking = false
+            let now = Self.access(for: status, was: self.access)
+            if now != self.access { self.access = now; self.onChange?() }
+            if now == .allowed, self.isStarted { self.refresh() }
+        }
+        // That question has been known to hang now and then. Don't wait forever: ask again later.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            self?.asking = false
+        }
+    }
+
+    /// What macOS's answer means. -1744: it would have to ask you and we said not to; -600: Spotify
+    /// isn't running. Neither changes what we know.
+    nonisolated static func access(for status: OSStatus, was: Access) -> Access {
+        switch status {
+        case noErr: .allowed
+        case OSStatus(errAEEventNotPermitted): .denied
+        default: was
+        }
+    }
+
+    /// macOS's answer to "may we send Spotify Apple events?", asking you if `ask` and it doesn't know yet.
+    nonisolated static func permission(ask: Bool) -> OSStatus {
+        var target = AEAddressDesc()
+        let id = Array(bundleID.utf8)
+        guard AECreateDesc(typeApplicationBundleID, id, id.count, &target) == noErr else { return OSStatus(procNotFound) }
+        defer { AEDisposeDesc(&target) }
+        return AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
     }
 
     func playPause() { send("playpause") }
