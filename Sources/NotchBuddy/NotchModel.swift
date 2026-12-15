@@ -59,6 +59,8 @@ struct Session: Identifiable {
     /// Its own colour, used when the colour setting is "random".
     var color: String
     var place = Place()
+    /// Screenshots that go to Claude with your next message here.
+    var shots: [Shot] = []
 
     var clawdMode: String {
         switch state {
@@ -590,7 +592,9 @@ final class NotchModel {
     /// How tall one session is in the open notch: a row, or a card while it needs you.
     func height(of session: Session, width: CGFloat) -> CGFloat {
         let details = detailHeight(of: session, width: width)
-        guard session.state == .waiting else { return Self.rowHeight + details }
+        guard session.state == .waiting else {
+            return Self.rowHeight + details + (composing == session.id ? Self.replyHeight + (sendProblem == nil ? 0 : Self.replyNote) : 0)
+        }
         let lines = session.commandLines(perLine: Card.charactersPerLine(width: width))
         return Card.margin + Card.height(commandLines: lines) + details + Card.below
     }
@@ -811,7 +815,7 @@ final class NotchModel {
         let strip = usageStripWidth(short: shortUsageStrip)
         guard geometry.hasNotch else {
             // Usage, a gap, then Update (when there is one), Settings and Quit, all in one line.
-            return max(NotchGeometry.openWidthWithoutCamera, strip + 36 + 24 + 56 + (update == nil ? 0 : Self.smallButtonWidth("Update") + 6))
+            return max(NotchGeometry.openWidthWithoutCamera, strip + 36 + 24 + 84 + (update == nil ? 0 : Self.smallButtonWidth("Update") + 6))
         }
         // Wide enough that usage left and the buttons fit either side of the camera.
         return max(NotchGeometry.openSize.width, geometry.cameraWidth + 2 * 175, geometry.cameraWidth + 2 * (strip + 26))
@@ -951,6 +955,12 @@ final class NotchModel {
             return
         }
         guard let id = event["session_id"] as? String, id != Self.exampleID else { reply?.cancel(); return }
+        // You sent a message: its helper is asking whether screenshots go with it. Answer and hang up.
+        var reply = reply
+        if name == "UserPromptSubmit" {
+            if let context = takeShots(for: id) { reply?.send(context) } else { reply?.cancel() }
+            reply = nil
+        }
         let folder = (event["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Claude"
         let tool = event["tool_name"] as? String
 
@@ -1243,6 +1253,9 @@ final class NotchModel {
     /// Clicking a row: go to its conversation. A finished row is cleared too.
     func open(_ session: Session) {
         guard session.id != Self.exampleID else { return }
+        // Mid-reply, a click on the row isn't "take me there": that would jump away and, for a finished
+        // session, take the row and the reply with it. It puts the cursor back in the box instead.
+        if composing == session.id { onCompose?(true); return }
         session.place.go()
         if session.state == .done { hide(session) }
     }
@@ -1250,6 +1263,7 @@ final class NotchModel {
     /// "Clear from the list" in a row's menu.
     func clear(_ session: Session) {
         dropReply(for: session.id)
+        if composing == session.id { cancelCompose() }
         hide(session)
         showNext()
     }
@@ -1368,6 +1382,118 @@ final class NotchModel {
         queue.removeAll { Date().timeIntervalSince($0.at) > Notice.stale }
         guard let next = queue.indices.max(by: { (queue[$0].notice.rank, -$0) < (queue[$1].notice.rank, -$1) }) else { return }
         show(queue.remove(at: next).notice)
+    }
+
+    // MARK: Replying from the notch
+
+    /// The reply box under a row, and the line under it when sending went wrong.
+    static let replyHeight: CGFloat = 40
+    static let replyNote: CGFloat = 18
+    /// The session whose reply box is open, what's typed in it, and what went wrong sending it.
+    private(set) var composing: String?
+    var draft = ""
+    private(set) var sendProblem: String?
+    private(set) var sending = false
+    /// The session a reply just went to, for a couple of seconds.
+    private(set) var justSent: String?
+    /// The reply box opened or closed: the notch has to take the keyboard, then give it back.
+    @ObservationIgnored var onCompose: ((Bool) -> Void)?
+    /// A reply box is on screen. (Its session's row can go while it's open; then nothing holds the notch open.)
+    var isComposing: Bool { composing.map { id in rows.contains { $0.id == id && $0.state != .waiting } } ?? false }
+
+    /// A message can be typed for a session that isn't waiting on Allow or Deny (typing there would
+    /// answer the question), and lives somewhere Notch Buddy can type into.
+    func canReply(to session: Session) -> Bool {
+        session.state != .waiting && session.place.canSend && shotTargets.contains { $0.id == session.id }
+    }
+
+    func compose(for id: String) {
+        guard let session = all.first(where: { $0.id == id }), canReply(to: session) else { return }
+        if composing != id { draft = "" }
+        sendProblem = nil
+        withAnimation(.snappy(duration: 0.22)) { composing = id }
+        onCompose?(true)
+    }
+
+    func cancelCompose() {
+        guard composing != nil else { return }
+        withAnimation(.snappy(duration: 0.22)) { composing = nil; sendProblem = nil }
+        draft = ""
+        onCompose?(false)
+    }
+
+    /// Types the draft into its session and sends it. Screenshots waiting there go with it by
+    /// themselves: sending is what they were waiting for. With only a screenshot, the message says so.
+    func sendDraft() {
+        guard !sending, let id = composing, let session = all.first(where: { $0.id == id }) else { return }
+        var text = Place.oneLine(draft)
+        if text.isEmpty {
+            guard !session.shots.isEmpty else { return }
+            text = "Take a look at the attached screenshot."
+        }
+        sending = true
+        // Pasting into the Claude app: the notch holds the keyboard while you type, and would catch
+        // the paste itself. Let go first.
+        if session.place.sendsByPasting { onCompose?(false) }
+        // In the Claude app the pictures are pasted into the message, so you see them in the chat.
+        // They come off the row first, or Claude would be told about them a second time.
+        let pasted = session.place.pastesPictures ? session.shots : []
+        if !pasted.isEmpty, let i = all.firstIndex(where: { $0.id == id }) { all[i].shots = [] }
+        // A note written on a picture in the markup window goes along in words.
+        let notes = pasted.compactMap(\.note).filter { !$0.isEmpty }
+        if !notes.isEmpty { text += " (Note on the screenshot: " + notes.joined(separator: "; ") + ")" }
+        session.place.send(text, pictures: pasted.map(\.file)) { [weak self] problem in
+            guard let self else { return }
+            self.sending = false
+            if let problem {
+                // It didn't go: the pictures wait on the row again.
+                if !pasted.isEmpty, let i = self.all.firstIndex(where: { $0.id == id }) { self.all[i].shots = pasted + self.all[i].shots }
+                withAnimation(.snappy(duration: 0.22)) { self.sendProblem = problem.text }
+                // Left on the clipboard for you to paste: nothing more to do here.
+                if problem == .needsAccessibility || problem == .notInFront { self.draft = "" }
+            } else {
+                self.cancelCompose()
+                // A moment of "Sent" on the row, so you know it went without switching over to look.
+                self.justSent = id
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2.5))
+                    if self?.justSent == id { withAnimation(.easeOut(duration: 0.3)) { self?.justSent = nil } }
+                }
+            }
+        }
+    }
+
+    /// Takes every waiting screenshot off every row (Settings > Delete Now).
+    func dropAllShots() {
+        for i in all.indices { all[i].shots = [] }
+    }
+
+    // MARK: Screenshots
+
+    /// The sessions a screenshot can go to: Claude Code ones, which ask our helper about each message.
+    /// (Chat in the Claude app doesn't, so it can't take one.)
+    var shotTargets: [Session] { rows.filter { $0.id != ChatWatch.sessionID && $0.id != Self.exampleID } }
+
+    /// Holds a screenshot for a session until you send your next message there.
+    func attach(_ shot: Shot, to id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.snappy) { all[i].shots.append(shot) }
+        // Say something about it, and send both from here.
+        if composing == nil { compose(for: id) }
+    }
+
+    /// Changed your mind: nothing goes with the next message after all.
+    func dropShots(from id: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.snappy) { all[i].shots = [] }
+    }
+
+    /// What to tell Claude about a session's waiting screenshots, which are then on their way.
+    func takeShots(for id: String) -> String? {
+        guard let i = all.firstIndex(where: { $0.id == id }), !all[i].shots.isEmpty else { return nil }
+        let context = Shots.context(for: all[i].shots)
+        all[i].shots = []
+        return context
     }
 
     /// Clawd's short "done" dance before he goes back to his day off.

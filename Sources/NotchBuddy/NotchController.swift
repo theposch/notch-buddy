@@ -20,7 +20,9 @@ final class NotchPanel: NSPanel {
         acceptsMouseMovedEvents = true
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Only while you type a reply: the rest of the time the notch never takes the keyboard.
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
 }
 
@@ -53,6 +55,8 @@ final class NotchController {
     private var peeking: Task<Void, Never>?
     /// ⌥⌘Y / ⌥⌘N: Allow or Deny the top request from any app.
     private var shortcuts: Shortcuts?
+    /// Where a fresh screenshot is marked up before it goes to a session.
+    private let shots = ShotWindow()
     /// The window's fixed size: room for the biggest the notch can get.
     private static let room = CGSize(width: 800, height: 640)
 
@@ -107,6 +111,20 @@ final class NotchController {
         })
 
         model.onPeek = { [weak self] in self?.peek() }
+        // A reply box opened: take the keyboard without pulling you out of the app you're in.
+        // Closed: hand it back to whatever had it.
+        model.onCompose = { [weak self] on in
+            guard let self else { return }
+            self.panel.takesKeys = on
+            if on {
+                self.panel.makeKey()
+            } else {
+                self.panel.orderOut(nil)
+                self.panel.orderFrontRegardless()
+                self.mouseMoved()
+            }
+        }
+        Task.detached { Shots.tidy() }
         let terminal = Account.terminalLogin()
         model.terminalOrg = terminal?.org
         model.noteEmail(terminal?.email, for: terminal?.org)
@@ -131,7 +149,9 @@ final class NotchController {
         model.loginChecks = checks
         model.onDone = { Task { for check in checks { await check.check() } } }
         shortcuts = Shortcuts { [weak self] key in
-            guard let self, let session = self.model.shortcutTarget else { return }
+            guard let self else { return }
+            if key == .shot { self.takeShot(for: nil); return }
+            guard let session = self.model.shortcutTarget else { return }
             withAnimation { self.model.answer(session, key == .allow ? .allow : .deny) }
         }
         shortcuts?.turn(on: Prefs.shortcuts)
@@ -194,6 +214,8 @@ final class NotchController {
             peeking?.cancel()
             peeking = nil
         }
+        // Typing a reply: the notch stays open while the mouse wanders off.
+        if model.isComposing, !inside { pending?.cancel(); pending = nil; return }
         guard inside != model.isOpen else { pending?.cancel(); pending = nil; return }
         // Wait a moment first, so the mouse passing by on its way to the menu bar doesn't open it.
         guard pending == nil else { return }
@@ -227,7 +249,7 @@ final class NotchController {
             try? await Task.sleep(for: .seconds(4))
             guard let self, !Task.isCancelled else { return }
             self.peeking = nil
-            if !self.mouseInside { self.setOpen(false, animated: true) }
+            if !self.mouseInside, !self.model.isComposing { self.setOpen(false, animated: true) }
         }
     }
 
@@ -275,11 +297,23 @@ final class NotchController {
     /// Notch Buddy is quitting: leave the Claude app as we found it.
     func quitting() { chat.rest() }
 
+    /// Drag out part of the screen, then mark it up. Without a session, it's for the one that
+    /// matters most right now; you can pick another in the window.
+    func takeShot(for session: Session?) {
+        let chosen = session?.id ?? model.lead?.id
+        setOpen(false, animated: true)   // out of the way of what you're about to capture
+        Shots.capture { [weak self] image in
+            guard let self, let image else { return }
+            self.shots.show(image, model: self.model, for: chosen)
+        }
+    }
+
     private var actions: NotchActions {
         NotchActions(
             settings: { [weak self] in self?.showSettings() },
             quit: { NSApp.terminate(nil) },
-            music: { [weak self] button in self?.press(button) }
+            music: { [weak self] button in self?.press(button) },
+            shot: { [weak self] session in self?.takeShot(for: session) }
         )
     }
 }

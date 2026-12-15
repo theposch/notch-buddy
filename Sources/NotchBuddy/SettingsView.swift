@@ -73,7 +73,7 @@ struct SettingsView: View {
                     case .messages: MessagesPane(model: model)
                     case .sounds: SoundsPane()
                     case .usage: UsagePane(model: model)
-                    case .shortcuts: ShortcutsPane()
+                    case .shortcuts: ShortcutsPane(model: model)
                     case .about: AboutPane(model: model)
                     }
                 }
@@ -707,7 +707,10 @@ struct SoundPicker: View {
 // MARK: Shortcuts
 
 struct ShortcutsPane: View {
+    let model: NotchModel
     @AppStorage("shortcuts") private var shortcuts = true
+    @AppStorage(Shots.keepSetting) private var shotDays = 7
+    @State private var shotCount = Shots.count()
 
     var body: some View {
         let session = Session.sample(.waiting)
@@ -727,11 +730,27 @@ struct ShortcutsPane: View {
         }
 
         SettingsGroup {
-            SettingsRow(label: "Keyboard shortcuts", text: "They answer the request at the top of the notch.") {
+            SettingsRow(label: "Keyboard shortcuts", text: "Allow and Deny answer the request at the top of the notch.") {
                 Toggle("Keyboard shortcuts", isOn: $shortcuts).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(label: "Allow") { HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "Y") } }
             SettingsRow(label: "Deny") { HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "N") } }
+        }
+
+        SettingsGroup(footer: "Drag out part of the screen, mark it up with arrows, boxes and labels, and pick a session. It goes to Claude with the next message you send there. macOS asks to let Notch Buddy record the screen the first time.") {
+            SettingsRow(label: "Screenshot for Claude", text: "Also the camera button in the open notch, and a right-click on any session.") {
+                HStack(spacing: 5) { Keycap(key: "\u{2325}"); Keycap(key: "\u{2318}"); Keycap(key: "4") }
+            }
+            SettingsRow(label: "Keep screenshots for", text: shotCount == 0 ? "None kept right now." : shotCount == 1 ? "1 kept right now." : "\(shotCount) kept right now.") {
+                if shotCount > 0 {
+                    Button("Delete Now") { model.dropAllShots(); Shots.clear(); shotCount = Shots.count() }
+                }
+                Picker("Keep screenshots for", selection: $shotDays) {
+                    ForEach(Shots.keepChoices, id: \.self) { Text($0 == 1 ? "A day" : $0 == 7 ? "A week" : "A month").tag($0) }
+                }
+                .labelsHidden().fixedSize()
+                .onChange(of: shotDays) { Task.detached { Shots.tidy() }; shotCount = Shots.count() }
+            }
         }
         .opacity(1)
     }

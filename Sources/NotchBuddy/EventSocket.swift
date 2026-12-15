@@ -45,15 +45,18 @@ enum EventSocket {
 }
 
 /// The helper Claude Code runs for each event. It must never hold Claude up or break it:
-/// whatever goes wrong, it exits with code 0, and it only ever prints a permission answer.
+/// whatever goes wrong, it exits with code 0, and it only ever prints a permission answer or,
+/// when you send a message, the screenshots you attached to it.
 enum HookHelper {
     static func run() -> Never {
         let event = FileHandle.standardInput.readDataToEndOfFile()
         let waits = Permission.wantsAnswer(event)
+        // Sending a message: ask the app, briefly, whether screenshots go with it.
+        let asks = Shots.wantsAnswer(event)
         // A safety net in case anything below gets stuck.
-        DispatchQueue.global().asyncAfter(deadline: .now() + (waits ? Permission.wait + 1 : 1)) { exit(0) }
-        let reply = send(Account.addingOrg(to: Git.addingBranch(to: ConversationSize.adding(to: Place.addingHere(to: event)))), to: EventSocket.path, wait: waits ? Permission.wait : nil)
-        if let reply, let answer = Permission.output(for: reply, event: event) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + (waits ? Permission.wait + 1 : asks ? Shots.wait + 1 : 1)) { exit(0) }
+        let reply = send(Account.addingOrg(to: Git.addingBranch(to: ConversationSize.adding(to: Place.addingHere(to: event)))), to: EventSocket.path, wait: waits ? Permission.wait : asks ? Shots.wait : nil)
+        if let reply, let answer = asks ? Shots.output(for: reply) : Permission.output(for: reply, event: event) {
             FileHandle.standardOutput.write(answer)
         }
         exit(0)
@@ -159,7 +162,7 @@ final class EventListener: @unchecked Sendable {
                 setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
                 EventSocket.setTimeout(client, SO_RCVTIMEO, seconds: 1)
                 let event = EventSocket.readAll(client)
-                if Permission.wantsAnswer(event) {
+                if Permission.wantsAnswer(event) || Shots.wantsAnswer(event) {
                     onEvent(event, Reply(fd: client, onGone: onGone))
                 } else {
                     close(client)

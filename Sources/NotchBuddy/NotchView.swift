@@ -1,11 +1,14 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The black notch: Clawd in the left wing and the right-side option in the right one when closed.
 /// Open: usage left, settings and Quit along the top, then one row per Claude Code session.
 struct NotchView: View {
     let model: NotchModel
     let actions: NotchActions
+    /// The row a dragged picture is over.
+    @State private var dropTarget: String?
 
     static let clay = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
     // Status colours are the Mac's own, as they look in dark appearance (the notch is always dark).
@@ -161,6 +164,9 @@ struct NotchView: View {
             // Leave the camera clear on a MacBook; other screens have nothing to avoid.
             Spacer(minLength: model.geometry.hasNotch ? model.geometry.cameraWidth + 16 : 16)
             if let update = model.update { UpdateButton(model: model, update: update) }
+            if !model.shotTargets.isEmpty {
+                HeaderButton(symbol: "camera.viewfinder", help: "Screenshot for Claude (\(Shortcuts.shotText))") { actions.shot(nil) }
+            }
             HeaderButton(symbol: "gearshape", help: "Settings", action: actions.settings)
             HeaderButton(symbol: "power", help: "Quit Notch Buddy", action: actions.quit)
         }
@@ -208,6 +214,7 @@ struct NotchView: View {
         let account = model.severalAccounts ? model.account(of: session).map { (name: $0.name, color: $0.color(among: model.accounts), email: $0.email) } : nil
         let details = model.showsDetails(session) ? model.details(for: session, now: now) : []
         let detailHeight = model.detailHeight(of: session, width: width)
+        VStack(spacing: 0) {
         Group {
             if session.state == .waiting {
                 RequestCard(session: session, color: model.color(of: session), now: now, account: account,
@@ -217,12 +224,38 @@ struct NotchView: View {
                             open: { withAnimation { model.open(session) } })
             } else {
                 SessionRow(session: session, color: model.color(of: session), now: now, account: account,
-                           hovered: hovered, details: details, detailHeight: detailHeight,
+                           hovered: hovered, sent: model.justSent == session.id, details: details, detailHeight: detailHeight,
                            divider: divides(session, from: above, first: first, hovered: hovered))
             }
         }
         .onTapGesture { withAnimation { model.open(session) } }
-        .contextMenu { RowMenu(session: session, clear: { withAnimation { model.clear(session) } }) }
+        .contextMenu {
+            RowMenu(session: session, clear: { withAnimation { model.clear(session) } },
+                    shot: model.shotTargets.contains { $0.id == session.id } ? { actions.shot(session) } : nil,
+                    dropShots: { model.dropShots(from: session.id) },
+                    reply: model.canReply(to: session) ? { model.compose(for: session.id) } : nil)
+        }
+            if model.composing == session.id, session.state != .waiting {
+                ReplyBox(model: model, session: session)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.compose(for: session.id) }   // a click beside the field is still "type here"
+                    .transition(.opacity)
+            }
+        }
+        // Drop a picture on a session and it goes to Claude with your next message there.
+        .overlay {
+            if dropTarget == session.id {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Self.amber, lineWidth: 1.5)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Self.amber.opacity(0.12)))
+                    .allowsHitTesting(false)
+            }
+        }
+        .onDrop(of: model.shotTargets.contains { $0.id == session.id } ? [UTType.image] : [], isTargeted: Binding(
+            get: { dropTarget == session.id },
+            set: { over in if over { dropTarget = session.id } else if dropTarget == session.id { dropTarget = nil } }
+        )) { dropped in
+            Shots.take(dropped) { shot in model.attach(shot, to: session.id) }
+        }
         .onHover { inside in
             withAnimation(.easeOut(duration: 0.15)) {
                 if inside { model.hovered = session.id }
@@ -277,6 +310,8 @@ struct NotchActions {
     var quit: () -> Void
     /// A music button: play/pause, skip, jump, or bring Spotify forward.
     var music: (MusicButton) -> Void = { _ in }
+    /// Take a screenshot for Claude; with a session, for that one.
+    var shot: (Session?) -> Void = { _ in }
 }
 
 enum MusicButton: Equatable {
@@ -421,6 +456,8 @@ struct SessionRow: View {
     var account: (name: String, color: String, email: String?)? = nil
     /// The mouse is over it.
     var hovered = false
+    /// A reply from the notch just went to it.
+    var sent = false
     /// The details line, when it's showing, and how tall it is.
     var details: [Detail] = []
     var detailHeight: CGFloat = 0
@@ -434,7 +471,7 @@ struct SessionRow: View {
             HStack(spacing: 8) {
                 RowClawd(session: session, color: color, word: $word)
                 VStack(alignment: .leading, spacing: 1) {
-                    RowTitle(session: session, account: account)
+                    RowTitle(session: session, account: account, sent: sent)
                     statusLine
                         .font(.system(size: 12))
                         .lineLimit(1)
@@ -610,10 +647,82 @@ struct RowClawd: View {
     }
 }
 
+/// Type a message for a session and send it, without leaving what you're doing.
+/// Screenshots waiting on the row go with it.
+struct ReplyBox: View {
+    @Bindable var model: NotchModel
+    let session: Session
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                if !session.shots.isEmpty { ShotBadge(count: session.shots.count) }
+                TextField(session.shots.isEmpty ? "Message \(Notice.short(session.name, to: 24))\u{2026}" : "Say something about it\u{2026}", text: $model.draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white)
+                    .focused($typing)
+                    .onSubmit { model.sendDraft() }
+                    .onExitCommand { model.cancelCompose() }
+                // It stays until you send it or put it away: a click elsewhere doesn't lose what you typed.
+                Button { model.cancelCompose() } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(NotchView.tertiary)
+                        .frame(width: 18, height: 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Cancel (Esc)")
+                if model.sending {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { model.sendDraft() } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 19))
+                            .foregroundStyle(canSend ? NotchView.clay : NotchView.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .help("Send (Return)")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(NotchView.fill))
+            if let problem = model.sendProblem {
+                Text(problem).font(.system(size: 11)).foregroundStyle(NotchView.amber).lineLimit(1)
+                    .frame(height: NotchModel.replyNote - 2).padding(.leading, 4)
+            }
+        }
+        .padding(.leading, NotchModel.textInset - 8)
+        .padding(.trailing, 12)
+        .frame(height: NotchModel.replyHeight + (model.sendProblem == nil ? 0 : NotchModel.replyNote), alignment: .top)
+        .onAppear { typing = true }
+    }
+
+    private var canSend: Bool { !Place.oneLine(model.draft).isEmpty || !session.shots.isEmpty }
+}
+
+/// "A screenshot is waiting here": a small camera, with a count when there are several.
+struct ShotBadge: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "camera.fill").font(.system(size: 8.5, weight: .semibold))
+            if count > 1 { Text("\(count)").font(.system(size: 10, weight: .semibold)) }
+        }
+        .foregroundStyle(NotchView.amber)
+        .padding(.horizontal, 5)
+        .frame(height: 15)
+        .background(Capsule().fill(NotchView.amber.opacity(0.18)))
+        .help(count == 1 ? "A screenshot goes to Claude with your next message here" : "\(count) screenshots go to Claude with your next message here")
+    }
+}
+
 /// A row's name, and its model and account as small tags when you show those at a glance.
 struct RowTitle: View {
     let session: Session
     var account: (name: String, color: String, email: String?)? = nil
+    var sent = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -622,6 +731,11 @@ struct RowTitle: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
             if RowPrefs.place(.model) == .glance, let model = session.model { ModelBadge(name: model) }
+            if !session.shots.isEmpty { ShotBadge(count: session.shots.count) }
+            if sent {
+                Label("Sent", systemImage: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(NotchView.green)
+                    .transition(.opacity)
+            }
             if RowPrefs.place(.account) == .glance, let account {
                 AccountChip(name: account.name, color: account.color).help(account.email ?? account.name)
             }
@@ -719,8 +833,19 @@ struct CardButton: ButtonStyle {
 struct RowMenu: View {
     let session: Session
     let clear: () -> Void
+    var shot: (() -> Void)? = nil
+    var dropShots: () -> Void = {}
+    var reply: (() -> Void)? = nil
 
     var body: some View {
+        if let reply { Button("Reply\u{2026}", action: reply) }
+        if let shot {
+            Button("Attach Screenshot\u{2026}", action: shot)
+            if !session.shots.isEmpty {
+                Button(session.shots.count == 1 ? "Remove Attached Screenshot" : "Remove \(session.shots.count) Attached Screenshots", action: dropShots)
+            }
+            Divider()
+        }
         if let folder = session.place.folder {
             let url = URL(fileURLWithPath: folder)
             Button("Open in Terminal") {
