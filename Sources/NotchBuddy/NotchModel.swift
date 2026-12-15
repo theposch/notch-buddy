@@ -666,6 +666,8 @@ final class NotchModel {
     private(set) var music: NowPlaying?
     /// Its cover, once downloaded.
     var musicCover: NSImage?
+    /// The song's beat, once heard ("Dance in time with the song"). Nil means he keeps his own time.
+    var beat: Beat?
     /// "Spotify in the notch" is on, but you told macOS no: Settings says how to allow it.
     var spotifyRefused = false
     /// When the song was paused. Nil while it plays, or if we never saw it play.

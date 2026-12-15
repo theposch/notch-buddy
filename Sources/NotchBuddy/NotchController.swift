@@ -44,6 +44,9 @@ final class NotchController {
     private let chat = ChatWatcher()
     /// The Spotify app, read only while "Spotify in the notch" is on.
     private let spotify = Spotify()
+    /// Hears the song's beat, only while one plays and "Dance in time with the song" is on.
+    private var beatListener: BeatListener?
+    private var heardSong: String?
     private let settings = SettingsWindow()
     /// The step-by-step guide: first launch, and from Settings > General.
     private let setup = SetupWindow()
@@ -144,6 +147,7 @@ final class NotchController {
                 self.model.musicCover = self.model.music == nil ? nil : self.spotify.cover
             }
             self.model.spotifyRefused = Prefs.spotify && self.spotify.access == .denied
+            self.followBeat()
         }
         followSpotifySetting()
         watchers.append(NotificationCenter.default.addObserver(
@@ -264,6 +268,33 @@ final class NotchController {
     private func followSpotifySetting() {
         if Prefs.spotify { spotify.start() } else if spotify.isStarted { spotify.stop() }
         if !Prefs.spotify { model.spotifyRefused = false }
+        followBeat()
+    }
+
+    /// Listens for the beat while a song plays and you've asked for it; otherwise nothing is heard.
+    private func followBeat() {
+        let song = spotify.playing.flatMap { $0.state == .playing ? $0 : nil }
+        guard Prefs.spotify, Beats.isOn, let song else {
+            beatListener?.stop()
+            (beatListener, heardSong, model.beat) = (nil, nil, nil)
+            return
+        }
+        if beatListener == nil {
+            let new = BeatListener { [weak self] beat in
+                Task { @MainActor in
+                    guard let self, self.beatListener != nil else { return }
+                    self.model.beat = beat
+                }
+            }
+            // Spotify may not have made a sound yet: the next change from it tries again.
+            guard new.start() else { return }
+            beatListener = new
+        }
+        // A new song has its own tempo: forget the last one's.
+        if heardSong != song.id {
+            if heardSong != nil { beatListener?.newSong(); model.beat = nil }
+            heardSong = song.id
+        }
     }
 
     // MARK: Buttons and menu

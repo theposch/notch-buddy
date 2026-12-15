@@ -4222,14 +4222,41 @@ defNew("bigone", "Big one!", "done", "A big change finished", (c, t) => {
 
 /* =====================================================================
    Music — Clawd rocking out while Spotify plays. Everything moves on one
-   beat (120 a minute), counted from when the animation starts.
+   beat. Until the app has heard the song's own (setBeat), that's 120 a
+   minute, counted from when the animation starts.
    ===================================================================== */
+/* The beat: which one we're on at clock time c0 (b0, with its fraction), and how fast they come. */
+const TEMPO = { bpm: 120, b0: 0, c0: 0, feel: "mid" };
+const beatsAt = t => TEMPO.b0 + (t - TEMPO.c0) * TEMPO.bpm / 60;
+/* The song's real tempo, and how long ago (seconds) a beat landed. 0 means not known: back to 120.
+   The count carries on from where it was, nudged by at most half a beat, so a move never jumps. */
+window.setBeat = (bpm, ago) => {
+  const now = beatsAt(clock);
+  if (!(bpm > 0)) { TEMPO.b0 = now; TEMPO.c0 = clock; TEMPO.bpm = 120; return; }
+  const frac = ((ago * bpm / 60) % 1 + 1) % 1;
+  let b = Math.floor(now) + frac;
+  if (b - now > 0.5) b -= 1; else if (now - b > 0.5) b += 1;
+  TEMPO.b0 = b; TEMPO.c0 = clock; TEMPO.bpm = bpm;
+};
+/* The song's energy right now: "high" (a chorus, a drop), "mid", "low" (a quiet verse) or "hush"
+   (a breakdown). It picks which moves he does, and a change brings a new move on the next bar. */
+const FEEL_MOVES = {
+  high: ["headbang", "dj", "equalizer", "speakers"],
+  low:  ["robot", "moonwalk", "disco", "twirl"],
+  hush: ["twirl", "moonwalk"],
+};
+window.setFeel = feel => {
+  if (!["high", "mid", "low", "hush"].includes(feel) || feel === TEMPO.feel) return;
+  TEMPO.feel = feel;
+  if (mode !== "music" || reacting) return;
+  const b = beatsAt(clock), bar = (Math.floor(b / 4) + 1) * 4;
+  nextSwap = Math.min(nextSwap, clock + (bar - b) * 60 / TEMPO.bpm);
+};
 NEW.clear();
 GROUPS.push(["music", "Music"]);
 (() => {
   const RED = "#E24B4A", YEL = "#FAC775", GRN = "#5DCAA5", BLUE = "#85B7EB", PINK = "#ED93B1", BLACK = "#141413", GREY = "#5f5e5a";
-  const BPM = 120;
-  const beat = t => { const b = t * BPM / 60; return { n: Math.floor(b), p: b - Math.floor(b) }; };
+  const beat = t => { const b = beatsAt(t); return { n: Math.floor(b), p: b - Math.floor(b) }; };
   const kickOf = t => Math.exp(-beat(t).p * 5);   // 1 on the beat, fading fast
   // Where clawd() puts his right arm, so a hand can be drawn on it.
   const rightArm = (x, y, sq) => ({ ax: x + 14 + Math.floor(sq / 2), ay: y + sq + Math.round((8 - sq) / 2) });
@@ -4458,9 +4485,10 @@ function swap() {
     nextSwap = Infinity;
     tell(MODE_WORD[mode]);
   } else if (mode === "music") {
-    // a new move every 8 seconds, never the same one twice in a row
-    current = byId[pick(MODE_ANIMS.music.filter(id => byId[id] && id !== current.id))];
-    nextSwap = clock + 8;
+    // a new move every 16 beats (8 seconds at 120), never the same one twice in a row
+    const moves = FEEL_MOVES[TEMPO.feel] || MODE_ANIMS.music;
+    current = byId[pick(moves.filter(id => byId[id] && id !== current.id))];
+    nextSwap = clock + 16 * 60 / TEMPO.bpm;
     tell(MODE_WORD[mode]);
   } else if (RESTING.includes(mode)) {
     // a new hobby every 30 seconds, never the same one twice in a row

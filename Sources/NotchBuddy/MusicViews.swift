@@ -13,7 +13,7 @@ struct MusicStage: View {
             HStack(spacing: 22) {
                 // Dancing while it plays; back to his hobby while it's paused.
                 let mode = model.clawdMode
-                ClawdView(mode: mode, color: model.restingColor, follow: mode == "music" ? nil : model.hobby)
+                ClawdView(mode: mode, color: model.restingColor, follow: mode == "music" ? nil : model.hobby, beat: model.beat)
                     .frame(width: 132, height: 86)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {

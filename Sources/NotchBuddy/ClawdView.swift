@@ -16,6 +16,8 @@ struct ClawdView: NSViewRepresentable {
     var reaction: Notice? = nil
     /// On a light background (the setup guide): his near-white pieces are drawn a shade darker, so they still show.
     var light = false
+    /// The beat of the song that's playing, when it's been heard: his dancing lands on it.
+    var beat: Beat? = nil
 
     func makeNSView(context: Context) -> ClawdWebView { ClawdWebView() }
 
@@ -25,6 +27,7 @@ struct ClawdView: NSViewRepresentable {
         view.show(mode, color: color, follow: follow, light: light)
         view.moveOn(at: step)
         view.react(to: reaction)
+        view.dance(to: beat)
     }
 
     /// A row went away: stop its Clawd so the page doesn't keep running.
@@ -48,6 +51,7 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
     /// Reactions that came in before the page finished loading.
     private var waiting: [String] = []
     private var loaded = false
+    private var beat: Beat?
 
     init() {
         let config = WKWebViewConfiguration()
@@ -106,7 +110,21 @@ final class ClawdWebView: WKWebView, WKNavigationDelegate {
         guard !loaded else { return }
         loaded = true
         tellPage()
+        tellBeat()
         playWaiting()
+    }
+
+    /// The song's beat changed, or stopped being known (he then keeps his own time).
+    func dance(to newBeat: Beat?) {
+        guard newBeat != beat else { return }
+        beat = newBeat
+        if loaded { tellBeat() }
+    }
+
+    private func tellBeat() {
+        guard let beat else { evaluateJavaScript("setFeel('mid'); setBeat(0, 0)"); return }
+        let ago = max(0, Date().timeIntervalSince(beat.at))
+        evaluateJavaScript("setFeel('\(beat.feel.rawValue)'); setBeat(\(beat.bpm), \(ago))")
     }
 
     private func tellPage() {
