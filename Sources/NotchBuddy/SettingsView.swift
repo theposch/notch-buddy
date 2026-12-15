@@ -356,6 +356,7 @@ struct GeneralPane: View {
     @State private var problem: String?
     @AppStorage(ChatWatch.setting) private var chat = false
     @AppStorage(Prefs.spotifyKey) private var spotify = false
+    @AppStorage(Beats.setting) private var beat = false
     @State private var chatAllowed = ChatWatch.isAllowed
 
     var body: some View {
@@ -432,6 +433,13 @@ struct GeneralPane: View {
                     Button("Open Settings\u{2026}") { NSWorkspace.shared.open(Spotify.settingsPage) }
                 }
                 Toggle("Show Spotify in the notch", isOn: $spotify).labelsHidden().toggleStyle(.switch)
+            }
+            if Beats.canListen {
+                SettingsRow(label: "Dance in time with the song",
+                            text: "Notch Buddy listens to what Spotify plays, only while a song is playing, to find its beat and how lively it is. Nothing is recorded. macOS asks you first. Off, he dances to a steady beat.") {
+                    Toggle("Dance in time with the song", isOn: $beat).labelsHidden().toggleStyle(.switch)
+                }
+                .disabled(!spotify)
             }
         }
 
