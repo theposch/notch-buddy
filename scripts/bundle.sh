@@ -33,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Clicking a session brings its Terminal tab forward, and with Spotify switched on in Settings, the notch shows what’s playing and its buttons control it.</string>
   <key>NSFocusStatusUsageDescription</key><string>Notch Buddy stays quiet while a Focus is on.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Clawd tells you a few minutes before a meeting starts.</string>
   <key>NBReleasesURL</key><string>$FEED</string>
 </dict></plist>
 PLIST
