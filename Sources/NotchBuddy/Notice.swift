@@ -317,4 +317,9 @@ extension Notice.Kind {
 
     /// Everything Settings lists (the Clawd-only ones aren't there).
     static var listed: [Notice.Kind] { topics.flatMap(\.kinds) }
+
+    /// Messages added after 0.6, when Settings didn't yet note which messages your choices were made
+    /// from. Choices saved back then didn't know about these, so these start as they would for anyone.
+    /// (Choices saved since note it themselves: nothing needs adding here for later messages.)
+    static let addedSinceChoosing: Set<Notice.Kind> = [.meetingSoon]
 }

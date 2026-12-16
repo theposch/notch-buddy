@@ -28,12 +28,20 @@ enum Prefs {
     }
     static var peek: Bool { UserDefaults.standard.bool(forKey: "peek") }
     /// Which moments the closed notch tells you about (Settings > Messages). Starts with the important ones.
+    /// A message that's new since you made your choices starts the way it would for anyone: on if it's
+    /// important. Your choices only cover the messages you were shown when you made them.
     static var messages: Set<Notice.Kind> {
         get {
-            guard let saved = UserDefaults.standard.stringArray(forKey: "messages") else { return Notice.Kind.important }
-            return Set(saved.compactMap(Notice.Kind.init(rawValue:)))
+            let defaults = UserDefaults.standard
+            guard let saved = defaults.stringArray(forKey: "messages") else { return Notice.Kind.important }
+            let known = defaults.stringArray(forKey: "messagesKnown").map { Set($0.compactMap(Notice.Kind.init(rawValue:))) }
+                ?? Set(Notice.Kind.listed).subtracting(Notice.Kind.addedSinceChoosing)
+            return Set(saved.compactMap(Notice.Kind.init(rawValue:))).union(Notice.Kind.important.subtracting(known))
         }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "messages") }
+        set {
+            UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "messages")
+            UserDefaults.standard.set(Notice.Kind.listed.map(\.rawValue).sorted(), forKey: "messagesKnown")
+        }
     }
 
     static func shows(_ kind: Notice.Kind) -> Bool { messages.contains(kind) }

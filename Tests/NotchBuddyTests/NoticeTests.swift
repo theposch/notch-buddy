@@ -40,8 +40,30 @@ struct NoticeTests {
     /// Runs `body` with only these messages switched on, then puts your choice back.
     func with(_ kinds: Set<Notice.Kind>, _ body: () -> Void) {
         Prefs.messages = kinds
-        defer { UserDefaults.standard.removeObject(forKey: "messages") }
+        defer { ["messages", "messagesKnown"].forEach(UserDefaults.standard.removeObject(forKey:)) }
         body()
+    }
+
+    /// Choices saved before a message existed don't switch it off: it starts on, as for anyone,
+    /// until you switch it off yourself.
+    @Test func aNewMessageReachesPeopleWhoChoseBeforeIt() {
+        let defaults = UserDefaults.standard
+        defer { ["messages", "messagesKnown"].forEach(defaults.removeObject(forKey:)) }
+        // Saved by 0.6, which didn't note which messages the choice was made from.
+        defaults.set(["askToRun", "finished", "started"], forKey: "messages")
+        defaults.removeObject(forKey: "messagesKnown")
+        #expect(Prefs.shows(.meetingSoon))
+        #expect(Prefs.shows(.started))
+        #expect(!Prefs.shows(.error))                          // switched off back then, and stays off
+        // Switched off now that you've seen it: it stays off.
+        Prefs.messages = Prefs.messages.subtracting([.meetingSoon])
+        #expect(!Prefs.shows(.meetingSoon))
+        #expect(Prefs.shows(.started))
+        // A message added later, after choices noted what they were made from, also starts on if important.
+        defaults.set(Notice.Kind.listed.map(\.rawValue).filter { $0 != "usageLow" }, forKey: "messagesKnown")
+        defaults.set(["askToRun"], forKey: "messages")
+        #expect(Prefs.shows(.usageLow))
+        #expect(!Prefs.shows(.meetingSoon))                    // known, and not chosen
     }
 
     var notice: Notice? { model.sessions.first?.notice }

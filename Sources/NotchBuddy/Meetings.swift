@@ -113,7 +113,10 @@ enum Quiet {
 /// Looks at the calendar every half minute, and whenever it changes.
 @MainActor
 final class MeetingWatch {
-    private let store = EKEventStore()
+    private var store = EKEventStore()
+    /// Whether `store` was opened with calendar access. One opened before you allowed it stays
+    /// empty, so it's opened again once you do.
+    private var storeAllowed = false
     private weak var model: NotchModel?
     private var timer: Task<Void, Never>?
     private var watcher: Any?
@@ -123,9 +126,7 @@ final class MeetingWatch {
 
     func start(_ model: NotchModel) {
         self.model = model
-        watcher = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.look() }
-        }
+        connect()
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 self?.look()
@@ -134,12 +135,25 @@ final class MeetingWatch {
         }
     }
 
+    /// Opens the calendar afresh and listens for its changes.
+    private func connect() {
+        if let watcher { NotificationCenter.default.removeObserver(watcher) }
+        store = EKEventStore()
+        storeAllowed = Meetings.isAllowed
+        watcher = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.look() }
+        }
+    }
+
     private func look(now: Date = Date()) {
         guard Meetings.isOn, Meetings.isAllowed else {
+            if !Meetings.isAllowed { storeAllowed = false }
             Quiet.inMeeting = false
             model?.meeting = nil
             return
         }
+        // You allowed the calendar while Notch Buddy was running: the store opened before that sees nothing.
+        if !storeAllowed { connect() }
         meetings = Meetings.upcoming(in: store, now: now)
         let current = Meetings.current(meetings, now: now)
         Quiet.inMeeting = current != nil
